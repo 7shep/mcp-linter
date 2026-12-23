@@ -1,0 +1,171 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.8in,columnsep=0.28in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{times,microtype,booktabs,xcolor,pgfplots}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks,allcolors=blue!55!black]{hyperref}
+\pgfplotsset{compat=1.17}
+\colorlet{fixed}{blue!55!black}
+\colorlet{baseline}{black!30}
+\newcommand{\code}[1]{{\small\texttt{#1}}}
+\title{Telling Agents There Is More:\\A Small Study of Paging Oversized MCP Tool Results}
+\author{Alex Shepherd\\Queen's University}
+\date{Technical report, December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Tools that return whole files can overflow the limit an AI agent's client puts on tool output. We put three existing Model Context Protocol (MCP) servers behind a proxy that cuts long results into pages, adds \code{offset} and \code{limit} parameters, and starts each page with a note giving the next offset. It also rewrites very short tool descriptions. On 15 held-out lookup and counting tasks, run with Claude Code and Haiku 5.5, success rose from 24/45 runs (53\%) to 44/45 (98\%). The new descriptions alone reached 9/15 (60\%). In an exploratory look at the logs, 33 of the 39 runs that were told more lines existed went on to request more, and the other 6 already had the right answer. This contrasts with a recent report of agents never requesting a second chunk in one production deployment. Paging did not clearly save tokens, and one failure came from reading a page's ``end of response'' note as the end of the data. The study is small, covers one model, and uses tasks that favour paging.
+\end{abstract}
+
+\section{Introduction}
+
+An agent can only use what its client lets it see. Claude Code, for example, limits tool responses to 25,000 tokens by default \citep{anthropic2025tools}. Some MCP servers return entire documents in one response, with no way to ask for less. When that response is too long, the agent gets an error in place of the content.
+
+Paging is the usual advice \citep{anthropic2025tools}, but the protocol leaves it to each tool. The MCP specification defines pagination for four listing operations, and tool calls are not among them \citep{mcp2025pagination}. There is also evidence that paging might not help: \citet{petrova2026agents} studied production logs from one middleware and found no case of an agent requesting a second chunk.
+
+This report asks two questions:
+\begin{enumerate}
+\item Does adding paging outside a server, without changing it, help an agent finish tasks that need data from long results?
+\item When a page says that more lines exist, does the agent ask for them?
+\end{enumerate}
+
+The first comparison was planned before the runs. The second question came later, from reading the logs, so its answer is exploratory.
+
+\section{Method}
+
+\paragraph{Proxy.} The proxy connects to an unmodified server and re-exposes its tools. A text result over about 2,000 tokens (estimated at 4 characters per token) is cut at a line boundary. Every tool gains \code{offset} and \code{limit} parameters, with descriptions that explain paging. A cut page begins with a note such as:
+
+\smallskip
+\noindent\code{[showing lines 1-112 of 8000; pass offset=112 for more]}
+\smallskip
+
+\noindent The last page says \code{end of response} instead. An explicit limit can return up to 5 pages at once. The proxy also replaces tool descriptions shorter than 15 words with hand-written ones: 1 tool in server-filesystem, 1 in markitdown-mcp and 11 in mcp-server-git. A third fix, for errors reported as successes, never triggered.
+
+\paragraph{Conditions.} \emph{Baseline} is the server as published. \emph{Fixed} is the server behind the proxy, with paging and new descriptions together. \emph{Descriptions only} turns paging off. We did not run paging alone.
+
+\paragraph{Tasks.} A fixed random seed generated an 8,000-line log, a 3,000-row CSV, an HTML report with 400 sections, a folder of 300 files, and a git repository with 900 commits. Tasks ask for one fact with an exact answer, such as the request ID on a given line or the number of commits by one author. Of the 45 tasks, 15 per server, a seeded split held out 5 per server. All results here are on those 15 held-out tasks.
+
+\paragraph{Agent.} Claude Code 2.1.318 ran headless with Haiku 5.5, one server at a time, with \code{-{}-max-turns 25}. Its built-in tools were off, so it could not search or read files any other way. Baseline and fixed had 3 runs per task, and descriptions only had 1, for 105 runs in total. A script checked each answer against one computed from the generated data.
+
+\paragraph{Analysis.} Intervals are 95\% bootstrap intervals that resample tasks, because runs of the same task are not independent. For the second question, a run is \emph{hinted} if at least one page gave a next offset. It \emph{continued} if a later call to the same tool and target passed an offset. For \code{git\_log}, we ignored changes to \code{max\_count}, which sets how many commits are fetched.
+
+\section{Results}
+
+\subsection{Task success}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+% check:off
+\begin{axis}[ybar,width=\columnwidth,height=5.1cm,bar width=11pt,ymin=0,ymax=112,
+ytick={0,25,50,75,100},ylabel={Runs correct (\%)},symbolic x coords={markitdown,filesystem,git,all},
+xtick=data,enlarge x limits=0.18,axis lines*=left,ymajorgrids,grid style={black!12},
+legend style={draw=none,at={(0.5,1.04)},anchor=south,legend columns=2,font=\small},
+nodes near coords,every node near coord/.append style={font=\scriptsize},tick label style={font=\small},label style={font=\small}]
+% check:on
+\addplot[fill=baseline,draw=none] coordinates {(markitdown,0) (filesystem,80) (git,80) (all,53)};
+\addplot[fill=fixed,draw=none] coordinates {(markitdown,100) (filesystem,100) (git,93) (all,98)};
+\legend{Baseline,Fixed (paging + descriptions)}
+\end{axis}
+\end{tikzpicture}
+\caption{Success on held-out tasks: 15 runs per server and condition, 45 for all.}
+\label{fig:success}
+\end{figure}
+
+Success rose from 24/45 to 44/45 (Figure~\ref{fig:success}). The mean paired difference over tasks is $+44$ points, with an interval of $+18$ to $+71$ (Table~\ref{tab:paired}). Seven tasks went from 0/3 to 3/3. With 5 tasks per server, only markitdown-mcp shows a clear gain by itself.
+
+All 21 baseline failures were in runs where at least one result hit the client's output cap. The cap alone did not decide the outcome, though: 38 of 45 baseline runs hit it. The difference was whether the tool offered another way in. In markitdown-mcp, which only accepts a document address, all 15 runs failed. In mcp-server-git, where the agent can ask for fewer commits, 14 of 15 runs hit the cap but only 3 failed.
+
+Those 3 were the most worrying failures. Asked to count one author's commits, the agent tallied them by hand and answered 141 every time. The answer is 146. In the other 18 failures it said it could not find the answer.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Server & Success (points) & Tokens (thousands)\\
+\midrule
+markitdown & $+100$ [$+100$, $+100$] & $+189$ [$-4$, $+514$]\\
+filesystem & $+20$ [$0$, $+60$] & $-19$ [$-42$, $+1$]\\
+git & $+13$ [$-20$, $+60$] & $+108$ [$-14$, $+284$]\\
+\midrule
+All & $+44$ [$+18$, $+71$] & $+93$ [$-1$, $+225$]\\
+\bottomrule
+\end{tabular}
+\caption{Fixed minus baseline: mean per-task difference, with 95\% bootstrap intervals over tasks (5 per server).}
+\label{tab:paired}
+\end{table}
+
+\subsection{Descriptions alone}
+
+With only the descriptions replaced, 9/15 runs succeeded (60\%), against 53\% for baseline. The one task that changed was the commit count, correct in its single run. markitdown-mcp stayed at 0/5, since a better description cannot shorten a response. This suggests that paging accounts for most of the gain, but one run per task is weak evidence.
+
+\subsection{What agents did after a hint}
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Server & Runs & Hinted & Continued & Exact offset\\
+\midrule
+markitdown & 15 & 15 & 14 & 10\\
+filesystem & 15 & 9 & 4 & 2\\
+git & 15 & 15 & 15 & 12\\
+\midrule
+All & 45 & 39 & 33 & 24\\
+\bottomrule
+\end{tabular}
+\caption{Runs in the fixed condition. \emph{Exact offset}: the run used an offset that a hint had offered. Exploratory.}
+\label{tab:hint}
+\end{table}
+
+Of 45 fixed runs, 39 saw a hint, and 33 of those continued (Table~\ref{tab:hint}). If a changed \code{max\_count} counts as a different call, the number is 31. The 6 runs that stopped all had the right answer, so we saw no run that stopped too early and failed because of it.
+
+Agents did not only step forward. Of 271 continuing calls, 184 used an offset a hint had offered, and the rest jumped elsewhere, for example straight to an estimated position. In 8 runs the very first call already passed an offset, before any hint. The parameter in the tool's schema was enough for those.
+
+\subsection{Cost}
+
+Paging did not clearly save tokens. The mean difference was $+92{,}822$ per task, with an interval that includes zero. Two effects pull in opposite directions. Failed baseline runs often ended early and cheaply, so replacing them with successes adds tokens. Meanwhile the proxy returned 634,000 of the 11.1 million tokens the servers produced, yet each extra turn makes the agent process its growing context again.
+
+Scans were the expensive case. Finding one product in the CSV took 20 calls in every run, and the task averaged 854,032 tokens, against 23,702 for the failed baseline. A search parameter would suit that task far better than pages. On the 7 tasks that both conditions always solved, the means were close: 128,965 for baseline and 122,087 for fixed.
+
+\subsection{The one failure}
+
+The only failed fixed run was asked who wrote the commit that mentions a given ticket. The agent requested 500 of the 900 commits and paged through all of them. It reached \code{end of response} and concluded that the ticket did not exist. The note was true of the response but not of the repository. A note that says what limited the result might have prevented this. We have not tested that.
+
+\section{Related work}
+
+\citet{petrova2026agents} found no agent requests for a second chunk in production logs and therefore studied how to choose the best first chunk. Our result does not contradict theirs. They note that the finding comes from their middleware only and is not verified externally. Our agents also had no other tools, and many of our tasks needed data beyond the first page. The two results together suggest a question neither one answers: which conditions make an agent continue?
+
+SWE-agent \citep{yang2024swe} showed earlier that windowed output helps. Its file viewer shows at most 100 lines and reports how many are hidden. It resolved 18.0\% of tasks, against 12.7\% when shown the full file. We apply a similar idea from outside, to servers we did not write.
+
+\citet{hasan2026model} found that fuller MCP tool descriptions raised success by a median of 5.85 points, with 67.46\% more steps. Our descriptions-only result is too small to compare. \citet{xu2026mcp} report that agents follow the next step named in an error message, which fits with agents following a hint that names the next offset. \citet{iannillo2026tool} study a different problem, tools that fail.
+
+\section{Limitations}
+
+\begin{itemize}
+\item \textbf{Small.} There are 5 held-out tasks per server, and most per-server intervals include zero.
+\item \textbf{One model and one client.} Another client may have a different cap, or none.
+\item \textbf{The tasks favour paging.} We wrote them knowing what the proxy fixes, and they need specific facts from long results.
+\item \textbf{No search tools.} With a shell, the baseline agent could have searched the saved output.
+\item \textbf{Bundled changes.} Fixed combines paging and descriptions. The hint and the \code{offset} parameter also always appear together, so we cannot tell which one the agent responded to.
+\item \textbf{Exploratory analysis.} We defined ``continued'' after seeing the logs.
+\item \textbf{Excluded runs.} We excluded and re-ran 24 runs: 19 duplicates from two runners sharing a file, and 5 that hit a syntax error during a live edit. Up to 6 more were stopped before being recorded. The 24 are in the repository with reasons.
+\item \textbf{Same author.} The author wrote the proxy, the tasks and the evaluation.
+\end{itemize}
+
+\section{Conclusion}
+
+A small proxy that pages long results took an agent from about half to nearly all of a set of lookup tasks, without changing the servers. In this setting, when a page said more existed and how to get it, the agent usually asked. The useful next experiment would vary one thing at a time: the hint's wording, the presence of the parameter, the page size, and whether the agent can search.
+
+\paragraph{Reproducing.} Code, tasks, raw logs and the script behind every number are at \url{https://github.com/7shep/mcp-linter}, under \code{eval/} and \code{paper/}.
+
+\section*{AI use}
+
+This report was drafted by Claude (Anthropic) through Claude Code, from the author's experiment and logs. Claude also wrote the analysis script, searched for related work, and checked the numbers and citations. The proxy and evaluation were built with Claude Code as well, and the agent under test is itself a Claude model. The author is responsible for the content.
+
+{\footnotesize\setlength{\bibsep}{1pt}
+\bibliographystyle{plainnat}
+\bibliography{refs}}
+\end{document}
