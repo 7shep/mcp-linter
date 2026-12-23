@@ -74,6 +74,11 @@ SERVERS: dict[str, dict[str, Any]] = {
                   "git_show", "git_branch"],
         "fixes": "mcp-server-git.json",
     },
+    "records": {  # the note study: python eval/hint/workspace.py; plan in eval/hint/PLAN.md
+        "label": "eval/hint/server.py",
+        "cmd": [sys.executable, str(EVAL_DIR / "hint" / "server.py")],
+        "allow": ["get_orders", "get_stock", "get_tickets", "get_expenses", "get_bookings", "get_devices"],
+    },
 }
 
 CONDITIONS: dict[str, list[str]] = {  # proxy flags; None = no proxy
@@ -81,6 +86,9 @@ CONDITIONS: dict[str, list[str]] = {  # proxy flags; None = no proxy
     "paging_only": ["--no-errors"],
     "descriptions_only": ["--no-paging", "--no-errors"],
     "errors_only": ["--no-paging"],
+    # The note study: identical except for what a cut result says about itself.
+    **{f"note_{n}": ["--no-errors", "--plain-paging-docs", "--page-note", n]
+       for n in ("none", "flag", "range", "full")},
 }
 USES_DESCRIPTIONS = {"fixed", "descriptions_only"}
 

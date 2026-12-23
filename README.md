@@ -397,7 +397,7 @@ mcp-lint eval --report                                  # tables from eval/resul
 
 The proxy's fixes are each switchable (`--no-paging`, `--no-errors`, `--descriptions FILE`):
 
-- **Paging:** responses over ~2,000 tokens are cut to a page, every tool gains `offset`/`limit` (in lines), and a note says `[showing lines 1-112 of 8000; pass offset=112 for more]`.
+- **Paging:** responses over ~2,000 tokens are cut to a page, every tool gains `offset`/`limit` (in lines), and a note says `[showing lines 1-112 of 8000; pass offset=112 for more]`. `--page-note none|flag|range` shortens that note and `--plain-paging-docs` stops the parameter descriptions mentioning cut results; both exist for the [note study](eval/hint/PLAN.md).
 - **Descriptions:** S1-flagged descriptions are replaced from a hand-written file in [`eval/fixes/`](https://github.com/7shep/mcp-linter/tree/main/eval/fixes).
 - **Errors:** error text returned as a success gets `isError` set.
 

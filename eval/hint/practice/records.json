@@ -1,0 +1,113 @@
+{
+ "seed": 20261223,
+ "tasks": [
+  {
+   "id": "practice-01",
+   "server": "records",
+   "split": "dev",
+   "prompt": "In order list OL-7734, what is the tracking code of order ORD-13218?",
+   "answer": "ncmrbngl",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "practice-02",
+   "server": "records",
+   "split": "dev",
+   "prompt": "In order list OL-7250, which order has the highest total? Give its ID.",
+   "answer": "ORD-65399",
+   "match": "exact",
+   "kind": "max/deep"
+  },
+  {
+   "id": "practice-03",
+   "server": "records",
+   "split": "dev",
+   "prompt": "In stock list SL-5738, what is the bin code of item SKU-34009?",
+   "answer": "25uw6tyx",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "practice-04",
+   "server": "records",
+   "split": "dev",
+   "prompt": "In stock list SL-7719, which item has the highest value? Give its ID.",
+   "answer": "SKU-23663",
+   "match": "exact",
+   "kind": "max/deep"
+  },
+  {
+   "id": "practice-05",
+   "server": "records",
+   "split": "dev",
+   "prompt": "In ticket queue TQ-8773, what is the session code of ticket TCK-97027?",
+   "answer": "tvpo8c07",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "practice-06",
+   "server": "records",
+   "split": "dev",
+   "prompt": "In ticket queue TQ-6258, which ticket has the highest minutes? Give its ID.",
+   "answer": "TCK-72358",
+   "match": "exact",
+   "kind": "max/deep"
+  },
+  {
+   "id": "practice-07",
+   "server": "records",
+   "split": "dev",
+   "prompt": "In expense report ER-8980, what is the receipt code of expense EXP-25005?",
+   "answer": "26f58ieo",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "practice-08",
+   "server": "records",
+   "split": "dev",
+   "prompt": "In expense report ER-8757, which expense has the highest amount? Give its ID.",
+   "answer": "EXP-35796",
+   "match": "exact",
+   "kind": "max/deep"
+  },
+  {
+   "id": "practice-09",
+   "server": "records",
+   "split": "dev",
+   "prompt": "In booking sheet BS-7596, what is the confirmation code of booking BKG-43615?",
+   "answer": "0fvohgtc",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "practice-10",
+   "server": "records",
+   "split": "dev",
+   "prompt": "In booking sheet BS-8678, which booking has the highest price? Give its ID.",
+   "answer": "BKG-54321",
+   "match": "exact",
+   "kind": "max/deep"
+  },
+  {
+   "id": "practice-11",
+   "server": "records",
+   "split": "dev",
+   "prompt": "In device inventory DI-6161, what is the serial code of device DEV-51422?",
+   "answer": "wtz1bl57",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "practice-12",
+   "server": "records",
+   "split": "dev",
+   "prompt": "In device inventory DI-8631, which device has the highest uptime? Give its ID.",
+   "answer": "DEV-42764",
+   "match": "exact",
+   "kind": "max/deep"
+  }
+ ]
+}

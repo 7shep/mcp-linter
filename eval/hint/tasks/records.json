@@ -1,0 +1,815 @@
+{
+ "seed": 20261222,
+ "tasks": [
+  {
+   "id": "note-01",
+   "server": "records",
+   "split": "test",
+   "prompt": "In order list OL-3023, what is the tracking code of order ORD-45957?",
+   "answer": "stodn60h",
+   "match": "exact",
+   "kind": "lookup/first"
+  },
+  {
+   "id": "note-02",
+   "server": "records",
+   "split": "test",
+   "prompt": "In order list OL-4759, what is the tracking code of order ORD-60883?",
+   "answer": "70u3bu6z",
+   "match": "exact",
+   "kind": "lookup/first"
+  },
+  {
+   "id": "note-03",
+   "server": "records",
+   "split": "test",
+   "prompt": "In order list OL-1777, what is the tracking code of order ORD-95437?",
+   "answer": "8ly9tc6w",
+   "match": "exact",
+   "kind": "lookup/first"
+  },
+  {
+   "id": "note-04",
+   "server": "records",
+   "split": "test",
+   "prompt": "In order list OL-1372, what is the tracking code of order ORD-95945?",
+   "answer": "8c4e50zw",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "note-05",
+   "server": "records",
+   "split": "test",
+   "prompt": "In order list OL-3119, what is the tracking code of order ORD-37174?",
+   "answer": "lai9w9wu",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "note-06",
+   "server": "records",
+   "split": "test",
+   "prompt": "In order list OL-1880, what is the tracking code of order ORD-64113?",
+   "answer": "8mmvdxbv",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "note-07",
+   "server": "records",
+   "split": "test",
+   "prompt": "In order list OL-2955, what is the tracking code of order ORD-15947?",
+   "answer": "8lq9o280",
+   "match": "exact",
+   "kind": "lookup/deep"
+  },
+  {
+   "id": "note-08",
+   "server": "records",
+   "split": "test",
+   "prompt": "In order list OL-3129, what is the tracking code of order ORD-48429?",
+   "answer": "o3g8enwr",
+   "match": "exact",
+   "kind": "lookup/deep"
+  },
+  {
+   "id": "note-09",
+   "server": "records",
+   "split": "test",
+   "prompt": "In order list OL-3234, what is the tracking code of order ORD-62700?",
+   "answer": "sjz2pvjq",
+   "match": "exact",
+   "kind": "lookup/deep"
+  },
+  {
+   "id": "note-10",
+   "server": "records",
+   "split": "test",
+   "prompt": "In order list OL-1622, how many orders have the status \"refunded\"?",
+   "answer": "6",
+   "match": "int",
+   "kind": "count/second"
+  },
+  {
+   "id": "note-11",
+   "server": "records",
+   "split": "test",
+   "prompt": "In order list OL-3633, how many orders have the status \"refunded\"?",
+   "answer": "4",
+   "match": "int",
+   "kind": "count/deep"
+  },
+  {
+   "id": "note-12",
+   "server": "records",
+   "split": "test",
+   "prompt": "In order list OL-2573, which order has the highest total? Give its ID.",
+   "answer": "ORD-40436",
+   "match": "exact",
+   "kind": "max/second"
+  },
+  {
+   "id": "note-13",
+   "server": "records",
+   "split": "test",
+   "prompt": "In order list OL-1391, which order has the highest total? Give its ID.",
+   "answer": "ORD-14732",
+   "match": "exact",
+   "kind": "max/deep"
+  },
+  {
+   "id": "note-14",
+   "server": "records",
+   "split": "test",
+   "prompt": "In order list OL-4462, what is the ID of the last order listed?",
+   "answer": "ORD-84431",
+   "match": "exact",
+   "kind": "last/second"
+  },
+  {
+   "id": "note-15",
+   "server": "records",
+   "split": "test",
+   "prompt": "In order list OL-3714, what is the ID of the last order listed?",
+   "answer": "ORD-89688",
+   "match": "exact",
+   "kind": "last/deep"
+  },
+  {
+   "id": "note-16",
+   "server": "records",
+   "split": "test",
+   "prompt": "In stock list SL-3628, what is the bin code of item SKU-88043?",
+   "answer": "o2kb77xy",
+   "match": "exact",
+   "kind": "lookup/first"
+  },
+  {
+   "id": "note-17",
+   "server": "records",
+   "split": "test",
+   "prompt": "In stock list SL-4743, what is the bin code of item SKU-69620?",
+   "answer": "e7rwr314",
+   "match": "exact",
+   "kind": "lookup/first"
+  },
+  {
+   "id": "note-18",
+   "server": "records",
+   "split": "test",
+   "prompt": "In stock list SL-3356, what is the bin code of item SKU-64826?",
+   "answer": "0km1ns7w",
+   "match": "exact",
+   "kind": "lookup/first"
+  },
+  {
+   "id": "note-19",
+   "server": "records",
+   "split": "test",
+   "prompt": "In stock list SL-2375, what is the bin code of item SKU-16465?",
+   "answer": "574nx4d4",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "note-20",
+   "server": "records",
+   "split": "test",
+   "prompt": "In stock list SL-3330, what is the bin code of item SKU-12016?",
+   "answer": "ha04d2h3",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "note-21",
+   "server": "records",
+   "split": "test",
+   "prompt": "In stock list SL-2308, what is the bin code of item SKU-59733?",
+   "answer": "0nhs33hr",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "note-22",
+   "server": "records",
+   "split": "test",
+   "prompt": "In stock list SL-2971, what is the bin code of item SKU-35429?",
+   "answer": "lu3x8mbi",
+   "match": "exact",
+   "kind": "lookup/deep"
+  },
+  {
+   "id": "note-23",
+   "server": "records",
+   "split": "test",
+   "prompt": "In stock list SL-4466, what is the bin code of item SKU-82659?",
+   "answer": "gx9axbp7",
+   "match": "exact",
+   "kind": "lookup/deep"
+  },
+  {
+   "id": "note-24",
+   "server": "records",
+   "split": "test",
+   "prompt": "In stock list SL-2891, what is the bin code of item SKU-44241?",
+   "answer": "od0mw4eh",
+   "match": "exact",
+   "kind": "lookup/deep"
+  },
+  {
+   "id": "note-25",
+   "server": "records",
+   "split": "test",
+   "prompt": "In stock list SL-4085, how many items have the status \"recalled\"?",
+   "answer": "5",
+   "match": "int",
+   "kind": "count/second"
+  },
+  {
+   "id": "note-26",
+   "server": "records",
+   "split": "test",
+   "prompt": "In stock list SL-2717, how many items have the status \"recalled\"?",
+   "answer": "4",
+   "match": "int",
+   "kind": "count/deep"
+  },
+  {
+   "id": "note-27",
+   "server": "records",
+   "split": "test",
+   "prompt": "In stock list SL-3620, which item has the highest value? Give its ID.",
+   "answer": "SKU-48358",
+   "match": "exact",
+   "kind": "max/second"
+  },
+  {
+   "id": "note-28",
+   "server": "records",
+   "split": "test",
+   "prompt": "In stock list SL-1086, which item has the highest value? Give its ID.",
+   "answer": "SKU-72978",
+   "match": "exact",
+   "kind": "max/deep"
+  },
+  {
+   "id": "note-29",
+   "server": "records",
+   "split": "test",
+   "prompt": "In stock list SL-2086, what is the ID of the last item listed?",
+   "answer": "SKU-95534",
+   "match": "exact",
+   "kind": "last/second"
+  },
+  {
+   "id": "note-30",
+   "server": "records",
+   "split": "test",
+   "prompt": "In stock list SL-2644, what is the ID of the last item listed?",
+   "answer": "SKU-25853",
+   "match": "exact",
+   "kind": "last/deep"
+  },
+  {
+   "id": "note-31",
+   "server": "records",
+   "split": "test",
+   "prompt": "In ticket queue TQ-1008, what is the session code of ticket TCK-89846?",
+   "answer": "sn9mwenh",
+   "match": "exact",
+   "kind": "lookup/first"
+  },
+  {
+   "id": "note-32",
+   "server": "records",
+   "split": "test",
+   "prompt": "In ticket queue TQ-2528, what is the session code of ticket TCK-25464?",
+   "answer": "ln1s4q9g",
+   "match": "exact",
+   "kind": "lookup/first"
+  },
+  {
+   "id": "note-33",
+   "server": "records",
+   "split": "test",
+   "prompt": "In ticket queue TQ-4197, what is the session code of ticket TCK-31263?",
+   "answer": "o98fohlz",
+   "match": "exact",
+   "kind": "lookup/first"
+  },
+  {
+   "id": "note-34",
+   "server": "records",
+   "split": "test",
+   "prompt": "In ticket queue TQ-3822, what is the session code of ticket TCK-16383?",
+   "answer": "sw6mbrqb",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "note-35",
+   "server": "records",
+   "split": "test",
+   "prompt": "In ticket queue TQ-1322, what is the session code of ticket TCK-42923?",
+   "answer": "exqxzeje",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "note-36",
+   "server": "records",
+   "split": "test",
+   "prompt": "In ticket queue TQ-3483, what is the session code of ticket TCK-97591?",
+   "answer": "2c6t032h",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "note-37",
+   "server": "records",
+   "split": "test",
+   "prompt": "In ticket queue TQ-1820, what is the session code of ticket TCK-14083?",
+   "answer": "gpdcwn66",
+   "match": "exact",
+   "kind": "lookup/deep"
+  },
+  {
+   "id": "note-38",
+   "server": "records",
+   "split": "test",
+   "prompt": "In ticket queue TQ-2656, what is the session code of ticket TCK-90532?",
+   "answer": "yf30u7eo",
+   "match": "exact",
+   "kind": "lookup/deep"
+  },
+  {
+   "id": "note-39",
+   "server": "records",
+   "split": "test",
+   "prompt": "In ticket queue TQ-1299, what is the session code of ticket TCK-49354?",
+   "answer": "uonzxapx",
+   "match": "exact",
+   "kind": "lookup/deep"
+  },
+  {
+   "id": "note-40",
+   "server": "records",
+   "split": "test",
+   "prompt": "In ticket queue TQ-1594, how many tickets have the status \"escalated\"?",
+   "answer": "4",
+   "match": "int",
+   "kind": "count/second"
+  },
+  {
+   "id": "note-41",
+   "server": "records",
+   "split": "test",
+   "prompt": "In ticket queue TQ-4672, how many tickets have the status \"escalated\"?",
+   "answer": "4",
+   "match": "int",
+   "kind": "count/deep"
+  },
+  {
+   "id": "note-42",
+   "server": "records",
+   "split": "test",
+   "prompt": "In ticket queue TQ-4304, which ticket has the highest minutes? Give its ID.",
+   "answer": "TCK-17881",
+   "match": "exact",
+   "kind": "max/second"
+  },
+  {
+   "id": "note-43",
+   "server": "records",
+   "split": "test",
+   "prompt": "In ticket queue TQ-3727, which ticket has the highest minutes? Give its ID.",
+   "answer": "TCK-74743",
+   "match": "exact",
+   "kind": "max/deep"
+  },
+  {
+   "id": "note-44",
+   "server": "records",
+   "split": "test",
+   "prompt": "In ticket queue TQ-4478, what is the ID of the last ticket listed?",
+   "answer": "TCK-68509",
+   "match": "exact",
+   "kind": "last/second"
+  },
+  {
+   "id": "note-45",
+   "server": "records",
+   "split": "test",
+   "prompt": "In ticket queue TQ-4626, what is the ID of the last ticket listed?",
+   "answer": "TCK-45658",
+   "match": "exact",
+   "kind": "last/deep"
+  },
+  {
+   "id": "note-46",
+   "server": "records",
+   "split": "test",
+   "prompt": "In expense report ER-2768, what is the receipt code of expense EXP-88101?",
+   "answer": "oo612jfk",
+   "match": "exact",
+   "kind": "lookup/first"
+  },
+  {
+   "id": "note-47",
+   "server": "records",
+   "split": "test",
+   "prompt": "In expense report ER-4723, what is the receipt code of expense EXP-10022?",
+   "answer": "pxemkirl",
+   "match": "exact",
+   "kind": "lookup/first"
+  },
+  {
+   "id": "note-48",
+   "server": "records",
+   "split": "test",
+   "prompt": "In expense report ER-1278, what is the receipt code of expense EXP-62346?",
+   "answer": "hz46ktqz",
+   "match": "exact",
+   "kind": "lookup/first"
+  },
+  {
+   "id": "note-49",
+   "server": "records",
+   "split": "test",
+   "prompt": "In expense report ER-3952, what is the receipt code of expense EXP-66395?",
+   "answer": "v0dd8808",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "note-50",
+   "server": "records",
+   "split": "test",
+   "prompt": "In expense report ER-2675, what is the receipt code of expense EXP-70669?",
+   "answer": "mvpxlq2m",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "note-51",
+   "server": "records",
+   "split": "test",
+   "prompt": "In expense report ER-4296, what is the receipt code of expense EXP-25468?",
+   "answer": "g1fji2ck",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "note-52",
+   "server": "records",
+   "split": "test",
+   "prompt": "In expense report ER-2752, what is the receipt code of expense EXP-99236?",
+   "answer": "q72wugfl",
+   "match": "exact",
+   "kind": "lookup/deep"
+  },
+  {
+   "id": "note-53",
+   "server": "records",
+   "split": "test",
+   "prompt": "In expense report ER-1291, what is the receipt code of expense EXP-94233?",
+   "answer": "3uudg0ep",
+   "match": "exact",
+   "kind": "lookup/deep"
+  },
+  {
+   "id": "note-54",
+   "server": "records",
+   "split": "test",
+   "prompt": "In expense report ER-3263, what is the receipt code of expense EXP-59760?",
+   "answer": "klh2fs9f",
+   "match": "exact",
+   "kind": "lookup/deep"
+  },
+  {
+   "id": "note-55",
+   "server": "records",
+   "split": "test",
+   "prompt": "In expense report ER-3241, how many expenses have the status \"rejected\"?",
+   "answer": "4",
+   "match": "int",
+   "kind": "count/second"
+  },
+  {
+   "id": "note-56",
+   "server": "records",
+   "split": "test",
+   "prompt": "In expense report ER-4836, how many expenses have the status \"rejected\"?",
+   "answer": "5",
+   "match": "int",
+   "kind": "count/deep"
+  },
+  {
+   "id": "note-57",
+   "server": "records",
+   "split": "test",
+   "prompt": "In expense report ER-1982, which expense has the highest amount? Give its ID.",
+   "answer": "EXP-12596",
+   "match": "exact",
+   "kind": "max/second"
+  },
+  {
+   "id": "note-58",
+   "server": "records",
+   "split": "test",
+   "prompt": "In expense report ER-1275, which expense has the highest amount? Give its ID.",
+   "answer": "EXP-60608",
+   "match": "exact",
+   "kind": "max/deep"
+  },
+  {
+   "id": "note-59",
+   "server": "records",
+   "split": "test",
+   "prompt": "In expense report ER-1475, what is the ID of the last expense listed?",
+   "answer": "EXP-43816",
+   "match": "exact",
+   "kind": "last/second"
+  },
+  {
+   "id": "note-60",
+   "server": "records",
+   "split": "test",
+   "prompt": "In expense report ER-4915, what is the ID of the last expense listed?",
+   "answer": "EXP-90738",
+   "match": "exact",
+   "kind": "last/deep"
+  },
+  {
+   "id": "note-61",
+   "server": "records",
+   "split": "test",
+   "prompt": "In booking sheet BS-2311, what is the confirmation code of booking BKG-47896?",
+   "answer": "jvku2g3h",
+   "match": "exact",
+   "kind": "lookup/first"
+  },
+  {
+   "id": "note-62",
+   "server": "records",
+   "split": "test",
+   "prompt": "In booking sheet BS-1132, what is the confirmation code of booking BKG-50946?",
+   "answer": "emn1q4ui",
+   "match": "exact",
+   "kind": "lookup/first"
+  },
+  {
+   "id": "note-63",
+   "server": "records",
+   "split": "test",
+   "prompt": "In booking sheet BS-3321, what is the confirmation code of booking BKG-75915?",
+   "answer": "8z0gose9",
+   "match": "exact",
+   "kind": "lookup/first"
+  },
+  {
+   "id": "note-64",
+   "server": "records",
+   "split": "test",
+   "prompt": "In booking sheet BS-1485, what is the confirmation code of booking BKG-78186?",
+   "answer": "ibff1l5p",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "note-65",
+   "server": "records",
+   "split": "test",
+   "prompt": "In booking sheet BS-2387, what is the confirmation code of booking BKG-11195?",
+   "answer": "4vyrxq2w",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "note-66",
+   "server": "records",
+   "split": "test",
+   "prompt": "In booking sheet BS-3138, what is the confirmation code of booking BKG-47786?",
+   "answer": "prntzdpl",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "note-67",
+   "server": "records",
+   "split": "test",
+   "prompt": "In booking sheet BS-1934, what is the confirmation code of booking BKG-82260?",
+   "answer": "9hv0p34w",
+   "match": "exact",
+   "kind": "lookup/deep"
+  },
+  {
+   "id": "note-68",
+   "server": "records",
+   "split": "test",
+   "prompt": "In booking sheet BS-3552, what is the confirmation code of booking BKG-21126?",
+   "answer": "5av27xpf",
+   "match": "exact",
+   "kind": "lookup/deep"
+  },
+  {
+   "id": "note-69",
+   "server": "records",
+   "split": "test",
+   "prompt": "In booking sheet BS-3611, what is the confirmation code of booking BKG-66377?",
+   "answer": "ye51uyfv",
+   "match": "exact",
+   "kind": "lookup/deep"
+  },
+  {
+   "id": "note-70",
+   "server": "records",
+   "split": "test",
+   "prompt": "In booking sheet BS-1479, how many bookings have the status \"cancelled\"?",
+   "answer": "5",
+   "match": "int",
+   "kind": "count/second"
+  },
+  {
+   "id": "note-71",
+   "server": "records",
+   "split": "test",
+   "prompt": "In booking sheet BS-1408, how many bookings have the status \"cancelled\"?",
+   "answer": "4",
+   "match": "int",
+   "kind": "count/deep"
+  },
+  {
+   "id": "note-72",
+   "server": "records",
+   "split": "test",
+   "prompt": "In booking sheet BS-1953, which booking has the highest price? Give its ID.",
+   "answer": "BKG-85758",
+   "match": "exact",
+   "kind": "max/second"
+  },
+  {
+   "id": "note-73",
+   "server": "records",
+   "split": "test",
+   "prompt": "In booking sheet BS-1290, which booking has the highest price? Give its ID.",
+   "answer": "BKG-24824",
+   "match": "exact",
+   "kind": "max/deep"
+  },
+  {
+   "id": "note-74",
+   "server": "records",
+   "split": "test",
+   "prompt": "In booking sheet BS-4269, what is the ID of the last booking listed?",
+   "answer": "BKG-17776",
+   "match": "exact",
+   "kind": "last/second"
+  },
+  {
+   "id": "note-75",
+   "server": "records",
+   "split": "test",
+   "prompt": "In booking sheet BS-2394, what is the ID of the last booking listed?",
+   "answer": "BKG-38658",
+   "match": "exact",
+   "kind": "last/deep"
+  },
+  {
+   "id": "note-76",
+   "server": "records",
+   "split": "test",
+   "prompt": "In device inventory DI-3612, what is the serial code of device DEV-41838?",
+   "answer": "dpgnpwr7",
+   "match": "exact",
+   "kind": "lookup/first"
+  },
+  {
+   "id": "note-77",
+   "server": "records",
+   "split": "test",
+   "prompt": "In device inventory DI-2282, what is the serial code of device DEV-12321?",
+   "answer": "3dmyvtnc",
+   "match": "exact",
+   "kind": "lookup/first"
+  },
+  {
+   "id": "note-78",
+   "server": "records",
+   "split": "test",
+   "prompt": "In device inventory DI-3587, what is the serial code of device DEV-54037?",
+   "answer": "4wexokfd",
+   "match": "exact",
+   "kind": "lookup/first"
+  },
+  {
+   "id": "note-79",
+   "server": "records",
+   "split": "test",
+   "prompt": "In device inventory DI-3034, what is the serial code of device DEV-55125?",
+   "answer": "vab99bsx",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "note-80",
+   "server": "records",
+   "split": "test",
+   "prompt": "In device inventory DI-2342, what is the serial code of device DEV-38081?",
+   "answer": "4d7tnl6o",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "note-81",
+   "server": "records",
+   "split": "test",
+   "prompt": "In device inventory DI-2876, what is the serial code of device DEV-91968?",
+   "answer": "2p97zw5i",
+   "match": "exact",
+   "kind": "lookup/second"
+  },
+  {
+   "id": "note-82",
+   "server": "records",
+   "split": "test",
+   "prompt": "In device inventory DI-1173, what is the serial code of device DEV-50264?",
+   "answer": "qbtme3m2",
+   "match": "exact",
+   "kind": "lookup/deep"
+  },
+  {
+   "id": "note-83",
+   "server": "records",
+   "split": "test",
+   "prompt": "In device inventory DI-3331, what is the serial code of device DEV-98657?",
+   "answer": "8gc0ckdh",
+   "match": "exact",
+   "kind": "lookup/deep"
+  },
+  {
+   "id": "note-84",
+   "server": "records",
+   "split": "test",
+   "prompt": "In device inventory DI-1592, what is the serial code of device DEV-79388?",
+   "answer": "bxgp3s41",
+   "match": "exact",
+   "kind": "lookup/deep"
+  },
+  {
+   "id": "note-85",
+   "server": "records",
+   "split": "test",
+   "prompt": "In device inventory DI-1301, how many devices have the status \"quarantined\"?",
+   "answer": "4",
+   "match": "int",
+   "kind": "count/second"
+  },
+  {
+   "id": "note-86",
+   "server": "records",
+   "split": "test",
+   "prompt": "In device inventory DI-1887, how many devices have the status \"quarantined\"?",
+   "answer": "6",
+   "match": "int",
+   "kind": "count/deep"
+  },
+  {
+   "id": "note-87",
+   "server": "records",
+   "split": "test",
+   "prompt": "In device inventory DI-1878, which device has the highest uptime? Give its ID.",
+   "answer": "DEV-65442",
+   "match": "exact",
+   "kind": "max/second"
+  },
+  {
+   "id": "note-88",
+   "server": "records",
+   "split": "test",
+   "prompt": "In device inventory DI-4491, which device has the highest uptime? Give its ID.",
+   "answer": "DEV-45425",
+   "match": "exact",
+   "kind": "max/deep"
+  },
+  {
+   "id": "note-89",
+   "server": "records",
+   "split": "test",
+   "prompt": "In device inventory DI-4325, what is the ID of the last device listed?",
+   "answer": "DEV-42963",
+   "match": "exact",
+   "kind": "last/second"
+  },
+  {
+   "id": "note-90",
+   "server": "records",
+   "split": "test",
+   "prompt": "In device inventory DI-3341, what is the ID of the last device listed?",
+   "answer": "DEV-37103",
+   "match": "exact",
+   "kind": "last/deep"
+  }
+ ]
+}

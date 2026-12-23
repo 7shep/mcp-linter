@@ -52,6 +52,13 @@ OFFSET_DOC = ("Line to start from (0-based). Long responses are cut to a page an
               "with a note giving the offset of the next page.")
 LIMIT_DOC = (f"Maximum number of lines to return. Default: as many as fit in about "
              f"{PAGE_TOKENS:,} tokens.")
+# Wording for the note study (eval/hint): says nothing about results being cut,
+# so the note is the only thing that can tell the agent there is more.
+PLAIN_OFFSET_DOC = "Line to start from (0-based). Default: 0."
+PLAIN_LIMIT_DOC = "Maximum number of lines to return."
+
+# What a cut response says about itself. "full" is the normal behaviour.
+PAGE_NOTES = ("none", "flag", "range", "full")
 
 
 @dataclass
@@ -60,6 +67,8 @@ class FixOptions:
     page_tokens: int = PAGE_TOKENS
     descriptions: dict[str, str] = field(default_factory=dict)
     errors: bool = True
+    page_note: str = "full"
+    plain_paging_docs: bool = False
 
     @property
     def enabled(self) -> list[str]:
@@ -100,8 +109,8 @@ def rewrite_tool(tool: types.Tool, opts: FixOptions) -> types.Tool:
         schema.setdefault("type", "object")
         props = schema.setdefault("properties", {})
         off, lim = paging_param_names(schema)
-        props[off] = {"type": "integer", "minimum": 0, "description": OFFSET_DOC}
-        props[lim] = {"type": "integer", "minimum": 1, "description": LIMIT_DOC}
+        props[off] = {"type": "integer", "minimum": 0, "description": PLAIN_OFFSET_DOC if opts.plain_paging_docs else OFFSET_DOC}
+        props[lim] = {"type": "integer", "minimum": 1, "description": PLAIN_LIMIT_DOC if opts.plain_paging_docs else LIMIT_DOC}
         update["input_schema"] = schema
         # Paged results drop structured content (it would repeat the whole
         # response), so the tool can no longer promise an output schema.
@@ -127,14 +136,20 @@ def split_paging_args(tool: types.Tool | None, args: dict[str, Any]
 
 
 def page_text(text: str, offset: int = 0, limit: int | None = None,
-              page_tokens: int = PAGE_TOKENS) -> tuple[str, bool]:
+              page_tokens: int = PAGE_TOKENS, page_note: str = "full") -> tuple[str, bool]:
     """Cut ``text`` to one page of lines. Returns (text, paged).
 
     Text that fits in ``page_tokens`` comes back unchanged unless the caller
     asked for an offset or limit. Otherwise the page starts at line ``offset``
     and holds ``limit`` lines, or as many as fit in the budget; a note at the
     top says which lines are shown and what offset to pass next.
+
+    ``page_note`` shortens that note: "range" drops the offset instruction,
+    "flag" says only "[truncated]" (when more lines remain), "none" says nothing.
+    The lines returned are the same in every case.
     """
+    if page_note not in PAGE_NOTES:
+        raise ValueError(f"unknown page note {page_note!r}")
     if offset == 0 and limit is None and estimate_tokens(text) <= page_tokens:
         return text, False
     lines = text.split("\n")
@@ -163,7 +178,13 @@ def page_text(text: str, offset: int = 0, limit: int | None = None,
         note = f"[showing lines {start + 1}-{end} of {total}; pass offset={end} for more]"
     else:
         note = f"[showing lines {start + 1}-{end} of {total}; end of response]"
-    return note + "\n" + "\n".join(out), True
+    if page_note == "range" and 0 < total and start < total:
+        note = f"[showing lines {start + 1}-{end} of {total}]"
+    elif page_note == "flag":
+        note = "[truncated]" if end < total else ""
+    elif page_note == "none":
+        note = ""
+    return (note + "\n" if note else "") + "\n".join(out), True
 
 
 def result_text(result: types.CallToolResult) -> str:
@@ -193,7 +214,7 @@ def fix_result(result: types.CallToolResult, opts: FixOptions, offset: int = 0,
         update["is_error"] = True
         report.error_flagged = True
     if opts.paging and text:
-        paged, did_page = page_text(text, offset, limit, opts.page_tokens)
+        paged, did_page = page_text(text, offset, limit, opts.page_tokens, opts.page_note)
         if did_page:
             others = [b for b in result.content or [] if getattr(b, "type", None) != "text"]
             update["content"] = [types.TextContent(type="text", text=paged)] + others

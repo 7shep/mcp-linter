@@ -57,4 +57,5 @@ Pipeline for `run`/`check` (`cli.py:main`): get `ToolDef`s → `rules.run_static
 
 - `tests/fixtures/`: demo MCP servers and tool lists used by tests (`poisoned_tools.json` holds S8 attack strings on purpose).
 - `survey/tools/`: saved `tools/list` results from 18 real servers. `tests/test_survey_tools.py` fails if S8 raises a warning or error on any of them, so S8 changes must stay quiet on this benign corpus. `survey/fixtures/` and `make_sandbox.py` reproduce the probe numbers in `RESULTS.md`.
+- `eval/hint/`: the note study (`PLAN.md` first). `workspace.py` generates the tasks and `server.py` serves them; don't change either, or the plan, once `results/` has study runs.
 - `eval/`: tasks, hand-written description fixes, recorded results, and `REPORT.md`. Results files are experiment records, not generated scratch; don't rewrite them.

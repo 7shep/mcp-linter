@@ -92,6 +92,12 @@ def _build_parser() -> argparse.ArgumentParser:
                        help="don't cut long responses or add offset/limit parameters")
     proxy.add_argument("--page-tokens", type=int, default=2000, metavar="N",
                        help="page size in estimated tokens (default: 2000)")
+    proxy.add_argument("--page-note", choices=["none", "flag", "range", "full"], default="full",
+                       help="how much a cut response says about what is left (default: full; "
+                            "the others exist for the note study in eval/hint)")
+    proxy.add_argument("--plain-paging-docs", action="store_true",
+                       help="describe offset/limit without saying that responses are cut "
+                            "(for the note study)")
     proxy.add_argument("--descriptions", metavar="FIXES_JSON",
                        help='replace tool descriptions from {"descriptions": {tool: text}}')
     proxy.add_argument("--no-errors", action="store_true",
@@ -427,7 +433,8 @@ def _proxy(args: argparse.Namespace) -> int:
     except (OSError, ValueError) as exc:
         return _err(str(exc))
     opts = FixOptions(paging=not args.no_paging, page_tokens=args.page_tokens,
-                      descriptions=descriptions, errors=not args.no_errors)
+                      descriptions=descriptions, errors=not args.no_errors,
+                      page_note=args.page_note, plain_paging_docs=args.plain_paging_docs)
     try:
         asyncio.run(serve(cmd[0], cmd[1:], opts, args.pass_env, args.log, guard=args.guard))
     except KeyboardInterrupt:
