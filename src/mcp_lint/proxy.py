@@ -85,9 +85,16 @@ def load_descriptions(path: str) -> dict[str, str]:
 def paging_param_names(schema: dict[str, Any]) -> tuple[str, str]:
     """``offset``/``limit``, or prefixed names if the tool already uses those."""
     props = schema.get("properties") or {}
-    if "offset" in props or "limit" in props:
-        return "page_offset", "page_limit"
-    return "offset", "limit"
+    if "offset" not in props and "limit" not in props:
+        return "offset", "limit"
+    for prefix in ("page_", "mcp_lint_page_"):
+        off, lim = f"{prefix}offset", f"{prefix}limit"
+        if off not in props and lim not in props:
+            return off, lim
+    n = 2
+    while f"mcp_lint_page_{n}_offset" in props or f"mcp_lint_page_{n}_limit" in props:
+        n += 1
+    return f"mcp_lint_page_{n}_offset", f"mcp_lint_page_{n}_limit"
 
 
 def rewrite_tool(tool: types.Tool, opts: FixOptions) -> types.Tool:
