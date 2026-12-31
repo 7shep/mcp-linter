@@ -179,7 +179,7 @@ class OldCodeTests(unittest.TestCase):
         head = self.commit(files)
         a = agent(FakeGitHub(), "a")
         a.nightly = "base"
-        got = a.verify(head, None)
+        got = a.verify(head, [])
         self.assertEqual(N.git("rev-parse", "HEAD"), head)
         self.assertEqual(N.git("status", "--porcelain", "--", "code_.py", "new.py", "tests/*.py"), "")
         return got
@@ -241,6 +241,67 @@ class OutsideTests(unittest.TestCase):
         a.state["check_ok"] = True
         with mock.patch.object(N, "git", return_value=".github/x.yml"), self.assertRaisesRegex(N.Stop, "protected"):
             a.verdict(True, "fine")
+
+
+class FindingTests(unittest.TestCase):
+    BOT = "chatgpt-codex-connector[bot]"
+
+    def setUp(self):
+        self.gh = FakeGitHub()
+        self.thread = [{"id": 1, "user": {"login": self.BOT}, "body": "x is wrong", "path": "a.py", "line": 3,
+                        "html_url": "u"}]
+        self.gh.pages = lambda path: list(self.thread)
+        self.gh.call = self.call
+        self.a = agent(self.gh, "a")
+        self.a.claim(7, "review")
+        self.a.state.update(kind="review", pr_head="s1", head_ref="b", for_issue=5)
+        self.a.show_alerts = lambda: None
+        for p in (mock.patch.object(N, "git", return_value="s1"), mock.patch.object(N, "need_clean"),
+                  mock.patch.object(N, "checked_out"), mock.patch("builtins.print")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def call(self, method, path, data=None):
+        if path.endswith("/replies"):
+            self.thread.append({"id": 2, "user": {"login": "owner"}, "body": data["body"], "in_reply_to_id": 1})
+        return {"body": "", "number": 7}
+
+    def settle(self, code):
+        path = os.path.join(tempfile.mkdtemp(), "r.py")
+        with open(path, "w") as fh:
+            fh.write("# mcp_lint\n" + code)
+        self.a.finding(1, path, "why")
+
+    def test_the_script_decides_and_a_real_one_must_be_fixed(self):
+        self.settle("import sys; sys.exit(42)")
+        self.assertEqual(self.a.findings(7)[0], [])
+        self.assertEqual(len([r for r in self.a.pr_repros(7, 5) if r]), 1)
+        with self.assertRaisesRegex(N.Stop, "fix it first"):
+            self.a.approve("ok")
+
+    def test_one_that_does_not_reproduce_is_ignored(self):
+        self.settle("pass")
+        self.assertEqual([r for r in self.a.pr_repros(7, 5) if r], [])
+        with self.assertRaisesRegex(N.Stop, "nothing to fix"):
+            self.a.fix_pr("n")
+
+    def test_a_crashing_script_settles_nothing_and_blocks_approval(self):
+        with self.assertRaisesRegex(N.Stop, "settles nothing"):
+            self.settle("raise ValueError")
+        with self.assertRaisesRegex(N.Stop, "Cannot approve"):
+            self.a.approve("ok")
+
+    def test_waits_for_the_bot_but_not_forever(self):
+        now = N.dt.datetime.now(N.dt.timezone.utc)
+        new = {"number": 9, "created_at": now.isoformat()}
+        old = {"number": 9, "created_at": (now - N.dt.timedelta(hours=1)).isoformat()}
+        self.assertTrue(self.a.bot_busy(new))
+        self.assertFalse(self.a.bot_busy(old))
+        state = '<!-- codex-review-state:v1 {"code_review":{"status":"completed"}} -->'
+        self.gh.comment(9, state, "stranger")
+        self.assertTrue(self.a.bot_busy(new))
+        self.gh.comment(9, state, self.BOT)
+        self.assertFalse(self.a.bot_busy(new))
 
 
 if __name__ == "__main__":

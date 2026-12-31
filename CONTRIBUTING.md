@@ -8,11 +8,11 @@ The rest of this file is for **night-shift agents**: unattended Claude sessions 
 
 `python .night/night.py` does the claiming, checking and posting. Use it for every GitHub action. Do not comment, label, push, open or merge anything by hand.
 
-1. `night.py next` gives you one task: a review, an outside review, a build, or a scouting area. It has already claimed it for you.
+1. `night.py next` gives you one task: a review, an outside review, a triage, a build, or a scouting area. It has already claimed it for you.
 2. Do the task (below).
 3. Run `next` again until it says to end the session. Then end it.
 
-The `try` and `approve` commands run the full test suite. Give them a 10-minute timeout and run them in the foreground.
+The `try`, `approve` and `fix-pr` commands run the full test suite. Give them a 10-minute timeout and run them in the foreground.
 
 ### Build
 
@@ -25,6 +25,15 @@ The `try` and `approve` commands run the full test suite. Give them a 10-minute 
 ### Review
 
 You are reviewing another run's work. Read the whole diff and look for reasons to say no: a fix that special-cases the repro, a test that would pass without the fix, changed behaviour nobody asked for, a security guarantee in `CLAUDE.md` weakened. Then `approve --why` or `reject --why`. Say what you checked.
+
+**Review bot findings.** Codex comments on pull requests, and `next` shows you what it found. A finding is a claim, and the same rule applies: if it does not reproduce, it is not an issue. For each one:
+
+1. Write a script that sets up exactly the situation it describes. It exits **42** if the code really misbehaves and **0** if the code is right. Test the finding's strongest version, not a weaker one that is easy to dismiss.
+2. `night.py finding ID --repro FILE --why "..."`. The script's result decides.
+3. Not reproduced: it is ignored. Finish your review and approve as usual.
+4. Real: commit a fix and a test on the same branch, then `night.py fix-pr --note "..."` (3 tries). Another run reviews your fix, because nobody approves their own code.
+
+In a **triage** task the findings are on the nightly pull request. Real ones become issues automatically.
 
 ### Outside pull requests
 
