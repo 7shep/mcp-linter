@@ -146,3 +146,18 @@ class CaptureTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ErrorProbeTests(unittest.TestCase):
+    def test_required_nullable_integer_fits_schema_when_query_is_missing(self):
+        from mcp_lint.fixtures import error_probes
+
+        for branches in ([{"type": "integer"}, {"type": "null"}],
+                         [{"type": "null"}, {"type": "integer"}]):
+            tool = ToolDef(name="search", annotations=READ_ONLY, input_schema={
+                "type": "object",
+                "properties": {"query": {"type": "string"}, "limit": {"anyOf": branches}},
+                "required": ["query", "limit"],
+            })
+            missing = next(p for p in error_probes([tool]) if p.label == "auto: missing query")
+            self.assertEqual(missing.args, {"limit": 1})
