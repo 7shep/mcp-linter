@@ -210,7 +210,7 @@ class StableCopyTests(unittest.TestCase):
 class OutsideTests(unittest.TestCase):
     def setUp(self):
         self.gh = FakeGitHub()
-        self.pr = {"number": 7, "draft": False, "state": "open", "title": "t", "body": "Fixes #5",
+        self.pr = {"number": 7, "draft": False, "state": "open", "labels": [], "title": "t", "body": "Fixes #5",
                    "user": {"login": "stranger"}, "base": {"ref": "main"}, "head": {"sha": "s1"}}
         self.gh.pages = lambda path: [self.pr]
         self.gh.call = lambda *a: self.pr
@@ -225,6 +225,13 @@ class OutsideTests(unittest.TestCase):
         b, got = self.pick("b")
         self.assertFalse(got)
         self.assertEqual(b.covered, {5})  # nobody also builds the issue it fixes
+
+    def test_a_pr_for_a_closed_issue_gets_a_label_not_an_agent(self):
+        self.gh.call = lambda *a: {"state": "closed"}
+        self.gh.set_label = mock.Mock()
+        self.assertFalse(self.pick()[1])
+        self.gh.set_label.assert_called_once_with(7, N.LATE)
+        self.assertEqual(self.gh.comments(7), [])
 
     def test_reviewed_once_per_commit(self):
         a, _ = self.pick("a")

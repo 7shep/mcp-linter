@@ -38,7 +38,8 @@ BUG, FIXED = 42, 0  # exit codes a repro script must use
 READY, REVIEW, HUMAN = "night:ready", "night:review", "night:needs-human"
 NOT_REPRO, ALERTS = "night:not-reproducible", "night:alerts"
 OK, BAD = "night:outside-ok", "night:outside-bad"  # verdicts on pull requests from strangers
-LABELS = {OK: "0e8a16", BAD: "d93f0b", READY: "0e8a16", REVIEW: "1d76db", HUMAN: "d93f0b", NOT_REPRO: "cccccc", ALERTS: "fbca04",
+LATE = "night:already-fixed"  # an outside pull request for an issue that is already closed
+LABELS = {LATE: "cccccc", OK: "0e8a16", BAD: "d93f0b", READY: "0e8a16", REVIEW: "1d76db", HUMAN: "d93f0b", NOT_REPRO: "cccccc", ALERTS: "fbca04",
           "priority:high": "b60205"}
 _EVENT = re.compile(r"\A<!-- night:(\{.*?\}) -->")
 _FIXES = re.compile(r"\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?):?\s+#(\d+)", re.I)
@@ -636,6 +637,12 @@ class Night:
             if (verdicts or n in skip or len(begun) >= self.cfg["max_outside_reviews_per_night"]
                     or sum(e["pr"] == n for e in begun) >= self.cfg["max_reviews_per_outside_pr"]
                     or pr["base"]["ref"] not in (self.cfg["main"], self.cfg["nightly"])):
+                continue
+            # Bots race to fix public issues, so many arrive late. Those get a label, not an agent.
+            if LATE in {l["name"] for l in pr["labels"]}:
+                continue
+            if fixes and self.gh.call("GET", f"issues/{fixes.group(1)}")["state"] == "closed":
+                self.gh.set_label(n, LATE)
                 continue
             if not self.claim(n, "review"):
                 continue
