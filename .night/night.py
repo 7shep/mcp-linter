@@ -41,7 +41,8 @@ OK, BAD = "night:outside-ok", "night:outside-bad"  # verdicts on pull requests f
 # Work the owner asked for. Features need no proof. A bug is proven by the agent that takes it, or closed.
 REQUEST, NO_TEST = "night:request", "night:no-test"
 LATE = "night:already-fixed"  # an outside pull request for an issue that is already closed
-LABELS = {REQUEST: "5319e7", NO_TEST: "cccccc", LATE: "cccccc", OK: "0e8a16", BAD: "d93f0b", READY: "0e8a16", REVIEW: "1d76db", HUMAN: "d93f0b", NOT_REPRO: "cccccc", ALERTS: "fbca04",
+LABELS = {REQUEST: "5319e7", NO_TEST: "cccccc", LATE: "cccccc", OK: "0e8a16", BAD: "d93f0b",
+          READY: "0e8a16", REVIEW: "1d76db", HUMAN: "d93f0b", NOT_REPRO: "cccccc", ALERTS: "fbca04",
           "priority:high": "b60205"}
 _EVENT = re.compile(r"\A<!-- night:(\{.*?\}) -->")
 _FIXES = re.compile(r"\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?):?\s+#(\d+)", re.I)
