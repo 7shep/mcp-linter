@@ -175,7 +175,13 @@ def _too_deep(tools: list[ToolDef]) -> str | None:
 
 def _load_tools_file(path: str) -> list[ToolDef]:
     """Read a tools/list result. Raises ValueError with a short reason if the shape is wrong."""
-    return _load_tools_and_instructions(path)[0]
+    tools = _load_tools_and_instructions(path)[0]
+    # Checked here, not in the shared loader: `lock --from` records such a schema as it is.
+    for i, t in enumerate(tools, 1):
+        props = t.input_schema.get("properties")
+        if props and not isinstance(props, dict):
+            raise ValueError(f'tool {i} ("{t.name}"): "inputSchema.properties" must be an object')
+    return tools
 
 
 def _server_cmd(raw: list[str]) -> list[str]:
