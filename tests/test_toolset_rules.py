@@ -1,13 +1,20 @@
+import json
+import os
 import unittest
 
 from mcp_lint.models import Severity, ToolDef
+from mcp_lint.rules import run_static
 from mcp_lint.rules.static import (
     s4_near_duplicates,
     s5_name_prefixes,
     s6_definition_tokens,
     s7_unbounded_lists,
+    s9_missing_safety_hints,
 )
 from mcp_lint.text import naming_style, split_name
+
+
+SURVEY_TOOLS = os.path.join(os.path.dirname(os.path.dirname(__file__)), "survey", "tools")
 
 
 def t(name, desc="", params=()):
@@ -26,6 +33,35 @@ class TextHelperTests(unittest.TestCase):
         self.assertEqual(naming_style("a-b"), "kebab-case")
         self.assertEqual(naming_style("aB"), "camelCase")
         self.assertIsNone(naming_style("echo"))
+
+
+class S9Tests(unittest.TestCase):
+    def test_one_info_finding_counts_tools_with_neither_hint(self):
+        hinted = [{"readOnlyHint": True}, {"readOnlyHint": False},
+                  {"destructiveHint": True}, {"destructiveHint": False}]
+        tools = [ToolDef(f"hinted_{i}", annotations=a) for i, a in enumerate(hinted)]
+        tools += [ToolDef(f"bare_{i}") for i in range(4)]
+        tools.append(ToolDef("titled", annotations={"title": "T", "idempotentHint": True}))
+        [f] = [f for f in run_static(tools) if f.rule == "S9"]
+        self.assertEqual((f.severity, f.tool), (Severity.INFO, None))
+        self.assertIn("5 of 9 tools", f.message)
+        self.assertIn("bare_0, bare_1, bare_2, ...", f.message)
+        self.assertNotIn("bare_3", f.message)
+
+    def test_quiet_when_every_tool_has_a_hint(self):
+        tools = [ToolDef("a", annotations={"readOnlyHint": False}),
+                 ToolDef("b", annotations={"destructiveHint": False})]
+        self.assertEqual(s9_missing_safety_hints(tools), [])
+        self.assertEqual(s9_missing_safety_hints([]), [])
+
+    def test_survey_servers(self):
+        def load(name):
+            with open(os.path.join(SURVEY_TOOLS, name), encoding="utf-8") as fh:
+                return [ToolDef.from_dict(x) for x in json.load(fh)["tools"]]
+
+        [f] = s9_missing_safety_hints(load("markitdown.json"))
+        self.assertIn("1 of 1 tools", f.message)
+        self.assertEqual(s9_missing_safety_hints(load("desktop-commander.json")), [])
 
 
 class S4Tests(unittest.TestCase):
