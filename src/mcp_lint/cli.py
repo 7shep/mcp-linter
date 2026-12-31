@@ -153,6 +153,10 @@ def _load_tools_and_instructions(path: str) -> tuple[list[ToolDef], str | None]:
                     "_meta", "meta", "execution"):
             if item.get(key) is not None and not isinstance(item[key], dict):
                 raise ValueError(f'tool {i} ("{item["name"]}"): "{key}" must be an object')
+        for key in ("inputSchema", "input_schema"):
+            schema = item.get(key)
+            if isinstance(schema, dict) and schema.get("properties") is not None and not isinstance(schema["properties"], dict):
+                raise ValueError(f'tool {i} ("{item["name"]}"): "{key}.properties" must be an object')
         if item.get("icons") is not None and not isinstance(item["icons"], list):
             raise ValueError(f'tool {i} ("{item["name"]}"): "icons" must be a list')
         if nesting_depth(item) > MAX_NESTING:
