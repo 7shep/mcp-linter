@@ -31,7 +31,7 @@ On the 72 tasks whose answer isn't on page 1, B minus A is **+38.9 points (95% C
 
 These were not planned tests.
 
-- **The line count saved tokens.** On late tasks, B used about 40,000 more tokens per run than C (95% CI +30,000 to +51,000). Agents that knew the length asked for bigger pages and took fewer turns.
+- **The line count saved tokens.** On late tasks, B used about 40,000 more tokens per run than C (95% CI +30,000 to +51,000). Agents that knew the length made about half as many calls (2.8 against 5.6 per run), and when they set a page size it was larger (median 170 lines against 50).
 - **Most failures without a note never looked further.** 48 of A's 58 wrong runs made a single call. Some then said they had the full list. One wrote: "The list returned no truncation notice, so this should be the final line of the list."
 
 ## Predictions
