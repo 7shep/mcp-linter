@@ -6,7 +6,25 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-server = MCPServer("demo-server")
+
+def _without_titles(node):
+    """Drop generated schema titles: mcp 2.3 adds them and 2.4 doesn't."""
+    if isinstance(node, dict):
+        return {k: _without_titles(v) for k, v in node.items()
+                if not (k == "title" and isinstance(v, str))}
+    return node
+
+
+class _DemoServer(MCPServer):
+    """Lists the same schemas on every mcp version, so the committed demo.lock holds."""
+
+    async def list_tools(self):
+        return [t.model_copy(update={"input_schema": _without_titles(t.input_schema),
+                                     "output_schema": _without_titles(t.output_schema)})
+                for t in await super().list_tools()]
+
+
+server = _DemoServer("demo-server")
 
 
 @server.tool(

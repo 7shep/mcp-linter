@@ -31,6 +31,19 @@ class CheckCommandTests(unittest.TestCase):
         self.assertIn("(server)", out)  # S5: no shared prefix
         self.assertIn("tokens (estimated)", out)
 
+    def test_properties_that_is_not_an_object_is_a_usage_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "tools.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump([{"name": "t", "inputSchema": {"type": "object", "properties": ["a"]}}], fh)
+            for argv in (["check", path],
+                         ["init-fixtures", os.path.join(tmp, "f.json"), "--from", path]):
+                err = io.StringIO()
+                with self.subTest(argv[0]), contextlib.redirect_stderr(err):
+                    code, _ = run_cli(*argv)
+                    self.assertEqual(code, 2)
+                    self.assertIn("cannot read tools file", err.getvalue())
+
     def test_fail_on_never(self):
         code, _ = run_cli("check", SAMPLE, "--fail-on", "never")
         self.assertEqual(code, 0)

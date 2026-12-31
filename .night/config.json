@@ -1,0 +1,34 @@
+{
+  "repo": "7shep/mcp-linter",
+  "trusted": ["7shep"],
+  "alerts_issue": 16,
+  "review_bots": ["chatgpt-codex-connector[bot]"],
+  "bot_wait_minutes": 15,
+  "require_assignment": true,
+  "nightly": "nightly",
+  "main": "main",
+  "branch_prefix": "claude/night-",
+  "day_starts_utc_hour": 17,
+  "max_tries": 3,
+  "max_agents_per_issue": 2,
+  "max_tasks_per_run": 2,
+  "max_new_issues_per_run": 3,
+  "max_new_issues_per_night": 15,
+  "max_outside_reviews_per_night": 8,
+  "max_reviews_per_outside_pr": 2,
+  "test_command": ["{python}", "-m", "unittest", "discover", "-s", "tests", "-p", "{part}"],
+  "test_parts": "tests/test_*.py",
+  "test_jobs": 4,
+  "test_failure_regex": "^(?:FAIL|ERROR): (.+)$",
+  "test_paths": ["tests/"],
+  "repro_must_mention": "mcp_lint",
+  "protected_paths": [
+    ".night/", ".github/", ".claude/", ".mcp.json", "CONTRIBUTING.md", "CLAUDE.md", "RESULTS.md",
+    "benchmark/", "eval/", "survey/", "src/mcp_lint/trifecta.py"
+  ],
+  "scout_areas": [
+    "src/mcp_lint/install.py", "src/mcp_lint/lock.py", "src/mcp_lint/proxy.py",
+    "src/mcp_lint/client.py and probe.py", "src/mcp_lint/cli.py", "src/mcp_lint/rules/",
+    "src/mcp_lint/fixtures.py and score.py", "scripts/ and action.yml", "src/mcp_lint/guard.py"
+  ]
+}
