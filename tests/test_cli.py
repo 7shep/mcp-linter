@@ -68,7 +68,7 @@ class CheckCommandTests(unittest.TestCase):
         self.assertEqual(data["summary"]["error"], 1)
         by_name = {t["name"]: t["findings"] for t in data["tools"]}
         self.assertEqual(by_name["search_contacts"], [])
-        self.assertEqual([f["rule"] for f in data["server_findings"]], ["S5"])
+        self.assertEqual([f["rule"] for f in data["server_findings"]], ["S5", "S9"])
         self.assertGreater(data["definition_tokens"]["total"], 0)
         self.assertIn("estimate", data["definition_tokens"]["method"])
 

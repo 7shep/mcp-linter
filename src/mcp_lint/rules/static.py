@@ -300,5 +300,30 @@ def s7_unbounded_lists(tools: list[ToolDef]) -> list[Finding]:
     return findings
 
 
+SAFETY_HINTS = ("readOnlyHint", "destructiveHint")
+MISSING_HINT_NAMES = 3  # tools named in the S9 message
+
+
+def s9_missing_safety_hints(tools: list[ToolDef]) -> list[Finding]:
+    """S9: tools whose annotations have neither readOnlyHint nor destructiveHint."""
+    missing = [t.name for t in tools if not any(h in t.annotations for h in SAFETY_HINTS)]
+    if not missing:
+        return []
+    names = ", ".join(missing[:MISSING_HINT_NAMES])
+    if len(missing) > MISSING_HINT_NAMES:
+        names += ", ..."
+    return [
+        Finding(
+            rule="S9",
+            severity=Severity.INFO,
+            tool=None,
+            message=f"{len(missing)} of {len(tools)} tools have no safety hints: {names}.",
+            hint="Add 'readOnlyHint' or 'destructiveHint' to each tool's annotations; "
+            "clients use these to decide what may run without asking.",
+        )
+    ]
+
+
 STATIC_RULES = [s1_description_length, s2_vague_param_names, s3_param_documentation]
-TOOLSET_RULES = [s4_near_duplicates, s5_name_prefixes, s6_definition_tokens, s7_unbounded_lists]
+TOOLSET_RULES = [s4_near_duplicates, s5_name_prefixes, s6_definition_tokens, s7_unbounded_lists,
+                 s9_missing_safety_hints]

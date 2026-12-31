@@ -2,7 +2,7 @@
 
 A linter for [MCP](https://modelcontextprotocol.io) servers. It connects to a server, reads its tool definitions, and flags the things that make tools hard for agents to use, based on Anthropic's [Writing effective tools for agents](https://www.anthropic.com/engineering/writing-tools-for-agents).
 
-> Static rules S1–S8, probe rules P1–P5, a lockfile, install lint (I1), a token-weighted score, a fixing proxy with an optional trifecta guard, and an eval mode are done. See [Eval](#eval) for whether the findings matter.
+> Static rules S1–S9, probe rules P1–P5, a lockfile, install lint (I1), a token-weighted score, a fixing proxy with an optional trifecta guard, and an eval mode are done. See [Eval](#eval) for whether the findings matter.
 
 ![Task success with and without mcp-lint fixes: all tasks 53% to 98%, markitdown-mcp 0% to 100%, server-filesystem 80% to 100%, mcp-server-git 80% to 93%](https://raw.githubusercontent.com/7shep/mcp-linter/main/eval/chart/success.png)
 
@@ -58,6 +58,8 @@ mcp-lint 1.1.0  server: demo-server
 (server)
   i S5 Tool names have no shared service prefix.
       -> Prefix names by service (e.g. 'github_create_issue') so they stay distinct when an agent has many servers loaded. Some clients add a namespace for you.
+  i S9 1 of 2 tools have no safety hints: get.
+      -> Add 'readOnlyHint' or 'destructiveHint' to each tool's annotations; clients use these to decide what may run without asking.
 
 get
   ! S1 Description is only 2 words (aim for 15+).
@@ -67,7 +69,7 @@ get
   i S3 [id] Parameter 'id' has no description.
       -> Say what the value means and give an example format.
 
-0 errors, 2 warnings, 2 info; 1/2 tools clean
+0 errors, 2 warnings, 3 info; 1/2 tools clean
 ```
 
 Options:
@@ -172,6 +174,7 @@ Probes
 | S6 | warning / error | All tool definitions together over ~10k / ~25k tokens |
 | S7 | warning | `list_*` / `get_all_*` tool with no limit, paging, or filter parameter |
 | S8 | error / warning / info | Hidden text in tool metadata: invisible Unicode TAG or bidi characters (error), zero-width characters, HTML comments, references to credential files, instructions to hide things from the user, and claims to override other servers' tools |
+| S9 | info | Tools whose annotations have neither `readOnlyHint` nor `destructiveHint` (one finding per server). Clients use these to decide what may run without asking. Not scored |
 
 S8 scans every string in a tool's metadata: the description, parameter names and nested schema fields, enum values, defaults, and annotations. It looks for text the model reads but a user never sees, such as TAG characters that spell out instructions, and for references to `~/.ssh` or `mcp.json`. It is a security check, so it does not add to the score. `instead of` and `you must` are deliberately not flagged, because many legitimate descriptions use them.
 
@@ -191,7 +194,7 @@ One trap P4 catches: in the MCP Python SDK 2.x, a tool that raises anything othe
 
 P5 only fires when a probe showed a big response. A tool that always returns 20 tokens doesn't need a concise mode. Probes measure what the fixtures ask for, so a probe that requests 400 log entries shows what an agent *could* pull in one call.
 
-All rules run offline with no API key. Token counts are **estimates** (4 characters per token of compact JSON) and are labelled as such. Findings with no tool (S5 prefix/style notes, S6) appear under `(server)` in the terminal and in `server_findings` in the JSON report.
+All rules run offline with no API key. Token counts are **estimates** (4 characters per token of compact JSON) and are labelled as such. Findings with no tool (S5 prefix/style notes, S6, S9) appear under `(server)` in the terminal and in `server_findings` in the JSON report.
 
 A tool nested more than 64 levels deep (dicts and lists, anywhere in its definition) is rejected with exit 2 before any rule runs, by `run`, `check`, `init-fixtures` and `lock` alike. Real servers stay far below that (the deepest of the 230 surveyed tools is 12 levels). A fixed limit keeps a hostile schema from crashing the rules, the same way on every platform.
 
