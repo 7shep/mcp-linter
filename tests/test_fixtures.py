@@ -169,6 +169,17 @@ class TemplateTests(unittest.TestCase):
                 })
                 self.assertEqual(template([tool])["probes"][0]["args"], {"count": "TODO"})
 
+    def test_placeholder_survives_a_malformed_anyof_branch(self):
+        for branch in ({"type": "integer", "minimum": None}, {"type": "string", "maxLength": None},
+                       {"type": "integer", "maximum": "10"}, {"type": {"a": 1}},
+                       {"type": [{"a": 1}]}, {"enum": 5}, {"anyOf": 5}):
+            with self.subTest(branch=branch):
+                tool = ToolDef("get", input_schema={
+                    "type": "object", "properties": {"count": {"anyOf": [branch, {"type": "null"}]}},
+                    "required": ["count"],
+                })
+                self.assertIn(template([tool])["probes"][0]["args"]["count"], (1, "TODO"))
+
     def test_template_round_trips_through_loader(self):
         path = write_tmp(template([SEARCH]))
         try:

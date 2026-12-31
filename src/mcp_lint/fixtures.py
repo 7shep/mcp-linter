@@ -156,16 +156,23 @@ def check_probe(probe: Probe, tools: dict[str, ToolDef]) -> list[str]:
 
 def _fits(value: Any, schema: dict[str, Any]) -> bool:
     """Whether a placeholder passes a schema's type and size limits."""
-    if not _type_ok(value, schema):
+    types = schema.get("type")
+    names = types if isinstance(types, list) else [] if types is None else [types]
+    if not all(isinstance(n, str) for n in names) or not _type_ok(value, schema):
         return False
+
+    def limit(key: str, fallback: float) -> float:
+        bound = schema.get(key)  # the server's schema: ignore a limit that isn't a number
+        return bound if isinstance(bound, (int, float)) and not isinstance(bound, bool) else fallback
+
     if isinstance(value, str):
         if "pattern" in schema or "format" in schema:
             return False  # a stub like "TODO" can't be assumed to match
-        return schema.get("minLength", 0) <= len(value) <= schema.get("maxLength", len(value))
+        return limit("minLength", 0) <= len(value) <= limit("maxLength", len(value))
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return (schema.get("minimum", value) <= value <= schema.get("maximum", value)
-                and not value <= schema.get("exclusiveMinimum", value - 1)
-                and not value >= schema.get("exclusiveMaximum", value + 1))
+        return (limit("minimum", value) <= value <= limit("maximum", value)
+                and not value <= limit("exclusiveMinimum", value - 1)
+                and not value >= limit("exclusiveMaximum", value + 1))
     if isinstance(value, list):
         return not schema.get("minItems")
     if isinstance(value, dict):
@@ -176,13 +183,14 @@ def _fits(value: Any, schema: dict[str, Any]) -> bool:
 def _placeholder(spec: dict[str, Any]) -> Any:
     if "default" in spec:
         return spec["default"]
-    if spec.get("enum"):
+    if isinstance(spec.get("enum"), list) and spec["enum"]:
         return spec["enum"][0]
     kind = spec.get("type")
     if isinstance(kind, list):
         kind = next((k for k in kind if k != "null"), None)
     if kind is None:
-        branches = [b for b in spec.get("anyOf") or spec.get("oneOf") or []
+        options = spec.get("anyOf") or spec.get("oneOf")
+        branches = [b for b in (options if isinstance(options, list) else [])
                     if isinstance(b, dict) and b.get("type") != "null"]
         if branches:
             # The first branch whose stub passes it, else the first branch's stub.
@@ -194,7 +202,7 @@ def _placeholder(spec: dict[str, Any]) -> Any:
         "boolean": False,
         "array": [],
         "object": {},
-    }.get(kind, "TODO")
+    }.get(kind if isinstance(kind, str) else None, "TODO")
 
 
 def _wrong_value(spec: dict[str, Any]) -> Any:
