@@ -99,7 +99,11 @@ _UV_VALUE = frozenset({
     "--refresh-package", "--reinstall-package", "--index-strategy", "--keyring-provider",
     "--resolution", "--prerelease", "--exclude-newer", "--link-mode", "--color", "--config-file",
     "--python-platform", "--allow-insecure-host", "--from", "--python", "-p", "--index",
-    "--extra-index-url", "--default-index", "--spec",
+    "--extra-index-url", "--default-index", "--spec", "--python-preference", "--python-fetch",
+    "--group", "--no-group", "--only-group", "--extra", "--no-extra", "--package",
+    "--no-binary-package", "--no-build-package", "--no-build-isolation-package",
+    "--no-sources-package", "--upgrade-group", "--config-settings-package",
+    "--exclude-newer-package", "--fork-strategy", "--torch-backend",
 })
 _WITH_FLAGS = frozenset({"--with", "-w", "--with-editable"})
 _NPM_VALUE = frozenset({
