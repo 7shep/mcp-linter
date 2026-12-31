@@ -116,6 +116,16 @@ _OPAQUE = re.compile(
 _ERROR_PREFIX = re.compile(
     r"^\s*(\[(error|err)\]|(error|err|exception|failed|failure)\b)[\s:!-]", re.IGNORECASE
 )
+# A document title such as "Error handling guide" over a body. The words are a
+# closed list: a real message ("Error loading user guide") can end in the same
+# noun, so anything else after "Error" still counts as an error.
+_DOC_TITLE = re.compile(
+    r"\s*(error|exception)s?[ \t-]+((handling|reporting|recovery|management|code|message)s?[ \t]+)?"
+    r"(guide|guidelines|handbook|tutorial|reference|overview|documentation|docs|hierarchy|"
+    r"patterns|best[ \t]+practices|strategies|conventions|cheat[ \t-]?sheet)"
+    r"[ \t]*\r?\n[ \t]*\r?\n\s*\S",
+    re.IGNORECASE,
+)
 # Words that tell the agent what valid input looks like or what to do next.
 _GUIDANCE = re.compile(
     r"\b(expected|must|should|required|requires|valid|allowed|one of|did you mean|"
@@ -127,7 +137,8 @@ _GUIDANCE = re.compile(
 
 def looks_like_error(text: str) -> bool:
     """True if a "successful" result's text is really an error message."""
-    return bool(_ERROR_PREFIX.match(text or ""))
+    text = text or ""
+    return bool(_ERROR_PREFIX.match(text)) and not _DOC_TITLE.match(text)
 
 
 def error_issues(r: ProbeResult) -> list[str]:
