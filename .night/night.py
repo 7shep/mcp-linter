@@ -1,0 +1,666 @@
+#!/usr/bin/env python3
+"""Night shift: GitHub Issues as the queue, lock and memory for coding agents.
+
+Agents never talk to each other. Everything goes through issue comments, and this
+script makes the rules mechanical: lowest live claim wins, nothing is an issue
+unless it reproduces twice, three tries then hand off. Standard library plus
+`gh api` (REST only: cloud sessions block GraphQL, so `gh issue`/`gh pr` fail there).
+
+Per-repo settings live in config.json beside this file. Read CONTRIBUTING.md first.
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import contextlib
+import datetime as dt
+import difflib
+import glob
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+BUG, FIXED = 42, 0  # exit codes a repro script must use
+READY, REVIEW, HUMAN = "night:ready", "night:review", "night:needs-human"
+NOT_REPRO, ALERTS = "night:not-reproducible", "night:alerts"
+LABELS = {READY: "0e8a16", REVIEW: "1d76db", HUMAN: "d93f0b", NOT_REPRO: "cccccc", ALERTS: "fbca04",
+          "priority:high": "b60205"}
+_EVENT = re.compile(r"\A<!-- night:(\{.*?\}) -->")
+_REPRO = re.compile(r"<!-- night:repro -->\s*```python\n(.*?)\n```", re.S)
+
+
+class Stop(Exception):
+    """A rule was broken or there is nothing to do. The message tells the agent what next."""
+
+
+def load_config() -> dict:
+    with open(os.path.join(HERE, "config.json"), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+# --- GitHub -------------------------------------------------------------------
+
+class GitHub:
+    def __init__(self, repo: str):
+        self.repo = repo
+
+    def call(self, method: str, path: str, data: dict | None = None):
+        cmd = ["gh", "api", "-X", method, f"repos/{self.repo}/{path}"]
+        if data is not None:
+            cmd += ["--input", "-"]
+        for attempt in range(3):
+            r = subprocess.run(cmd, input=json.dumps(data) if data is not None else None,
+                               capture_output=True, text=True)
+            if r.returncode == 0:
+                return json.loads(r.stdout) if r.stdout.strip() else None
+            # Only reads are retried: a write that timed out may still have happened.
+            if method != "GET" or not re.search(r"HTTP 5\d\d|timeout|connection", r.stderr, re.I):
+                break
+            time.sleep(2 * (attempt + 1))
+        raise Stop(f"GitHub refused {method} {path}: {r.stderr.strip()[:400]}")
+
+    def pages(self, path: str) -> list:
+        out, page, sep = [], 1, "&" if "?" in path else "?"
+        while True:
+            got = self.call("GET", f"{path}{sep}per_page=100&page={page}")
+            out += got
+            if len(got) < 100:
+                return out
+            page += 1
+
+    def comments(self, n: int) -> list:
+        return self.pages(f"issues/{n}/comments")
+
+    def comment(self, n: int, body: str) -> dict:
+        return self.call("POST", f"issues/{n}/comments", {"body": body})
+
+    def edit_comment(self, cid: int, body: str) -> None:
+        self.call("PATCH", f"issues/comments/{cid}", {"body": body})
+
+    def set_label(self, n: int, *add: str, remove: tuple = ()) -> None:
+        names = {l["name"] for l in self.call("GET", f"issues/{n}")["labels"]}
+        self.call("PUT", f"issues/{n}/labels", {"labels": sorted((names - set(remove)) | set(add))})
+
+
+# --- Events: one JSON line hidden at the top of each comment ----------------------
+
+def event_body(event: dict, text: str) -> str:
+    return f"<!-- night:{json.dumps(event)} -->\n{text}"
+
+
+def events(comments: list, trusted: list) -> list[dict]:
+    """Night-shift events from trusted accounts only, oldest first. Anyone else is ignored."""
+    out = []
+    for c in sorted(comments, key=lambda c: c["id"]):
+        m = _EVENT.match(c.get("body") or "")
+        if not m or c["user"]["login"] not in trusted:
+            continue
+        with contextlib.suppress(ValueError):
+            out.append({**json.loads(m.group(1)), "id": c["id"], "body": c["body"]})
+    return out
+
+
+def live_claims(evs: list[dict], night: str) -> list[dict]:
+    """Claims still in force, lowest comment ID first. The first one holds the issue.
+
+    A claim ends when its run posts a handoff or done, or when a new night starts
+    (so a crashed run blocks an issue for one night at most).
+    """
+    live: list[dict] = []
+    for e in evs:
+        if e["event"] == "claim" and e.get("night") == night:
+            live.append(e)
+        elif e["event"] in ("handoff", "done"):
+            live = [c for c in live if c["run"] != e.get("run")]
+    return live
+
+
+def failed_runs(evs: list[dict]) -> set:
+    return {e["run"] for e in evs if e["event"] == "handoff"}
+
+
+# --- Helpers --------------------------------------------------------------------
+
+def git(*args: str, check: bool = True) -> str:
+    r = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
+    if check and r.returncode:
+        raise Stop(f"git {' '.join(args[:2])} failed: {(r.stderr or r.stdout).strip()[-600:]}")
+    return r.stdout.strip()
+
+
+def need_clean() -> None:
+    if git("status", "--porcelain"):
+        raise Stop("The working tree is not clean. Commit your work first; keep scratch files outside the repo.")
+
+
+@contextlib.contextmanager
+def checked_out(ref: str, merge: str | None = None):
+    """Temporarily check out ref (optionally with another ref merged in), then go back."""
+    need_clean()
+    back = git("symbolic-ref", "--short", "-q", "HEAD", check=False) or git("rev-parse", "HEAD")
+    git("checkout", "-q", "--detach", ref)
+    try:
+        if merge:
+            r = subprocess.run(["git", "-c", "user.name=night", "-c", "user.email=night@localhost",
+                                "merge", "-q", "--no-edit", merge], cwd=ROOT, capture_output=True, text=True)
+            if r.returncode:
+                git("merge", "--abort", check=False)
+                raise Stop(f"Does not merge cleanly with {ref}. Merge {ref} into your branch and resolve it.")
+        yield
+    finally:
+        git("checkout", "-q", "--force", back)
+
+
+def scrub(text: str) -> str:
+    """This repo may be public: keep home folders and token-like strings out of comments."""
+    text = text.replace(ROOT, "<repo>").replace(os.path.expanduser("~"), "~")
+    return re.sub(r"\b(gh[pousr]_\w{16,}|github_pat_\w+|sk-[\w-]{16,})", "[removed]", text)
+
+
+def run_repro(code: str) -> tuple[str, str]:
+    """Run a repro twice on whatever is checked out. ('bug'|'fixed'|'invalid', output)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "repro.py")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(code)
+        codes, out = [], ""
+        for _ in range(2):
+            try:
+                r = subprocess.run([sys.executable, path], cwd=ROOT, capture_output=True, text=True,
+                                   timeout=120, stdin=subprocess.DEVNULL)
+                codes.append(r.returncode)
+                out = r.stdout + r.stderr
+            except subprocess.TimeoutExpired:
+                codes.append(None)
+                out = "timed out after 120 s"
+    verdict = {(BUG, BUG): "bug", (FIXED, FIXED): "fixed"}.get(tuple(codes), "invalid")
+    return verdict, scrub(f"exit codes {codes}\n{out.strip()[-1500:]}")
+
+
+class Night:
+    def __init__(self, cfg: dict, gh=None, state_path: str | None = None, now=None):
+        self.cfg, self.gh = cfg, gh or GitHub(cfg["repo"])
+        self.path = state_path or os.path.join(ROOT, ".git", "night.json")
+        self.state: dict = {}
+        if os.path.exists(self.path):
+            with open(self.path, encoding="utf-8") as fh:
+                self.state = json.load(fh)
+        t = now or dt.datetime.now(dt.timezone.utc)
+        self.night = (t - dt.timedelta(hours=cfg["day_starts_utc_hour"])).strftime("%Y-%m-%d")
+        self.night_start = f"{self.night}T{cfg['day_starts_utc_hour']:02d}:00:00Z"
+        self.run = self.state.setdefault("run", f"run-{t:%H%M}-{secrets.token_hex(2)}")
+        self.nightly = f"origin/{cfg['nightly']}"
+        self.settle = 3
+
+    def save(self) -> None:
+        with open(self.path, "w", encoding="utf-8") as fh:
+            json.dump(self.state, fh)
+
+    def events(self, n: int) -> list[dict]:
+        return events(self.gh.comments(n), self.cfg["trusted"])
+
+    def post(self, n: int, kind: str, text: str, **extra) -> dict:
+        ev = {"event": kind, "run": self.run, "night": self.night, **extra}
+        return self.gh.comment(n, event_body(ev, scrub(text)))
+
+    # --- claims ---
+
+    def claim(self, n: int, what: str) -> bool:
+        """Comment, read the thread back, lowest live ID wins. False means move on."""
+        if live_claims(self.events(n), self.night):
+            return False
+        text = f"**{self.run}** claims this {what}."
+        mine = self.post(n, "claim", text)["id"]
+        for _ in range(6):
+            time.sleep(self.settle)  # let a rival's slightly earlier comment become visible
+            live = live_claims(self.events(n), self.night)
+            if any(c["id"] == mine for c in live):
+                break
+        else:
+            raise Stop(f"My claim on #{n} never showed up as a comment from {self.cfg['trusted']}. "
+                       "Agents may be posting from another account. Stop and report this.")
+        if live[0]["id"] == mine:
+            self.state.update(issue=n, claim=mine, tries=[], ok_sha=None)
+            self.save()
+            return True
+        self.gh.edit_comment(mine, event_body({"event": "withdrawn", "run": self.run},
+                             f"**{self.run}** saw an earlier claim ({live[0]['run']}) and moved on."))
+        return False
+
+    def hold(self) -> int:
+        """Raise unless this run still holds its claim. Called before every push."""
+        n = self.state.get("issue")
+        if not n:
+            raise Stop("You hold no claim. Run: night.py next")
+        live = live_claims(self.events(n), self.night)
+        if not live or live[0]["id"] != self.state["claim"]:
+            self.state.update(issue=None)
+            self.save()
+            raise Stop(f"You no longer hold #{n}. Do not push. Run: night.py next")
+        return n
+
+    def drop(self) -> None:
+        for k in ("issue", "claim", "kind", "tries", "ok_sha", "pr_head", "for_issue"):
+            self.state.pop(k, None)
+        self.save()
+
+    # --- alerts ---
+
+    def alerts_issue(self) -> dict:
+        found = [i for i in self.gh.pages(f"issues?state=all&labels={ALERTS}")
+                 if i["user"]["login"] in self.cfg["trusted"]]
+        if not found:
+            raise Stop("No alerts issue. Run: night.py bootstrap")
+        return found[0]
+
+    def show_alerts(self) -> None:
+        """Print alerts this run hasn't seen. Every command calls this, so nobody has to remember."""
+        issue = self.alerts_issue()
+        if issue["state"] == "closed":
+            raise Stop(f"STOP. The alerts issue #{issue['number']} is closed, which means the night "
+                       "shift is switched off. End the session now.")
+        self.alerts_number = issue["number"]
+        self.alert_events = self.events(issue["number"])
+        seen = self.state.get("seen", 0)
+        for e in self.alert_events:
+            if e["event"] == "alert" and e["night"] == self.night and e["id"] > seen and e["run"] != self.run:
+                print(f"\n!! ALERT from {e['run']}: {e['body'].split('-->', 1)[1].strip()}\n")
+        self.state["seen"] = max([seen] + [e["id"] for e in self.alert_events])
+        self.save()
+
+    # --- checks ---
+
+    def issue_repro(self, issue: dict) -> str | None:
+        m = _REPRO.search((issue.get("body") or "").replace("\r\n", "\n"))
+        return m.group(1) if m else None
+
+    def tests(self) -> tuple[set, str]:
+        """The full suite, one process per test file, a few at a time."""
+        parts = sorted(os.path.basename(f) for f in glob.glob(os.path.join(ROOT, self.cfg["test_parts"])))
+
+        def run(part: str) -> tuple[set, str]:
+            cmd = [a.replace("{python}", sys.executable).replace("{part}", part)
+                   for a in self.cfg["test_command"]]
+            r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            out = r.stdout + r.stderr
+            bad = set(re.findall(self.cfg["test_failure_regex"], out, re.M))
+            if r.returncode and not bad:
+                bad = {f"{part}: the test command itself failed"}
+            return bad, (out[-1500:] if bad else "")
+
+        if not parts:
+            raise Stop("No test files match test_parts in config.json.")
+        jobs = max(1, min(self.cfg["test_jobs"], os.cpu_count() or 1))
+        with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+            results = list(pool.map(run, parts))
+        return set().union(*(b for b, _ in results)), "\n".join(o for _, o in results if o)
+
+    def verify(self, head: str, repro: str | None) -> list[str]:
+        """Problems with head once merged into nightly. An empty list means it passes."""
+        base = git("merge-base", self.nightly, head)
+        changed = git("diff", "--name-only", base, head).splitlines()
+        fenced = [f for f in changed if any(f == p or (p.endswith("/") and f.startswith(p))
+                                            for p in self.cfg["protected_paths"])]
+        if fenced:
+            return [f"changes protected files: {', '.join(fenced)}"]
+        if not changed:
+            return ["the branch changes nothing"]
+        if not any(f.startswith(tuple(self.cfg["test_paths"])) for f in changed):
+            return ["no test was added or changed; add one that fails without the fix"]
+        problems = []
+        with checked_out(self.nightly, merge=head):
+            if repro:
+                verdict, out = run_repro(repro)
+                if verdict != "fixed":
+                    return [f"the issue's repro still fails ({verdict}): {out}"]
+            failing, out = self.tests()
+        if failing:
+            # Failures nightly already has are not this branch's fault.
+            sha = git("rev-parse", self.nightly)
+            if self.state.get("baseline_sha") != sha:
+                with checked_out(self.nightly):
+                    self.state.update(baseline=sorted(self.tests()[0]), baseline_sha=sha)
+                    self.save()
+            new = failing - set(self.state["baseline"])
+            if new:
+                problems.append(f"new test failures: {'; '.join(sorted(new))}\n{out[-3000:]}")
+        return problems
+
+    # --- commands ---
+
+    def next(self) -> None:
+        self.show_alerts()
+        if self.state.get("issue"):
+            raise Stop(f"You already hold #{self.state['issue']}. Finish it, or hand it off.")
+        need_clean()
+        if self.state.get("done", 0) >= self.cfg["max_tasks_per_run"]:
+            raise Stop("This run has done its share. End the session now.")
+        git("fetch", "-q", "--prune", "origin")
+        skip = set(self.state.get("skip", []))
+
+        for pr in self.gh.pages(f"pulls?state=open&base={self.cfg['nightly']}"):
+            n, meta = pr["number"], _EVENT.match(pr["body"] or "")
+            if (not meta or pr["user"]["login"] not in self.cfg["trusted"] or n in skip
+                    or (pr["head"]["repo"] or {}).get("full_name") != self.cfg["repo"]):
+                continue
+            meta = json.loads(meta.group(1))
+            if meta["run"] == self.run or not self.claim(n, "review"):
+                continue
+            self.state.update(kind="review", for_issue=meta["issue"], builder=meta["run"],
+                              pr_head=pr["head"]["sha"])
+            self.save()
+            git("checkout", "-q", "--detach", pr["head"]["sha"])
+            print(f"REVIEW #{n} (fixes #{meta['issue']}), built by {meta['run']}. You did not write it.\n"
+                  f"It is checked out. See it with: git diff {self.nightly}...HEAD\n"
+                  "Then: night.py approve --why '...'  or  night.py reject --why '...'")
+            self.print_issue(meta["issue"])
+            return
+
+        queue = [i for i in self.gh.pages(f"issues?state=open&labels={READY}&sort=created&direction=asc")
+                 if "pull_request" not in i and i["user"]["login"] in self.cfg["trusted"]
+                 and i["number"] not in skip]
+        queue.sort(key=lambda i: "priority:high" not in {l["name"] for l in i["labels"]})
+        for issue in queue:
+            n = issue["number"]
+            if not self.claim(n, "issue"):
+                continue
+            if not self.confirm(issue):
+                continue
+            branch = f"{self.cfg['branch_prefix']}{n}-{self.run}"
+            git("checkout", "-q", "-B", branch, self.nightly)
+            self.state.update(kind="build")
+            self.save()
+            print(f"BUILD #{n}: {issue['title']}\nBranch {branch}. The bug reproduces on nightly right now.\n"
+                  f"Commit a fix plus a test, then run: night.py try --note 'what you changed'\n"
+                  f"You get {self.cfg['max_tries']} tries.")
+            self.print_issue(n)
+            return
+        self.scout()
+
+    def confirm(self, issue: dict) -> bool:
+        """Re-run the repro on nightly before any work. No repro, no issue: close it."""
+        repro = self.issue_repro(issue)
+        verdict, out = "invalid", "The issue has no runnable repro block."
+        if repro:
+            with checked_out(self.nightly):
+                verdict, out = run_repro(repro)
+        if verdict == "bug":
+            return True
+        self.close_unproven(issue["number"], f"The repro did not show the bug on nightly.\n\n```\n{out}\n```")
+        print(f"#{issue['number']} did not reproduce, so it was closed. Looking for the next one.")
+        return False
+
+    def close_unproven(self, n: int, why: str) -> None:
+        self.post(n, "done", f"**{self.run}** closed this as not reproducible. {why}")
+        self.gh.set_label(n, NOT_REPRO, remove=(READY,))
+        self.gh.call("PATCH", f"issues/{n}", {"state": "closed", "state_reason": "not_planned"})
+        self.drop()
+
+    def print_issue(self, n: int) -> None:
+        issue = self.gh.call("GET", f"issues/{n}")
+        print(f"\n--- #{n} {issue['title']}\n{issue['body']}")
+        for e in self.events(n):
+            if e["event"] == "handoff":
+                print(f"\n--- Handoff note from {e['run']}:{e['body'].split('-->', 1)[1]}")
+
+    def scout(self) -> None:
+        busy = [e["area"] for e in self.alert_events if e["event"] == "scout" and e["night"] == self.night]
+        areas = self.cfg["scout_areas"]
+        area = min(areas, key=lambda a: (busy.count(a), areas.index(a)))
+        self.post(self.alerts_number, "scout", f"**{self.run}** found an empty queue and is scouting `{area}`.",
+                  area=area)
+        self.state["done"] = self.state.get("done", 0) + 1
+        self.save()
+        print(f"SCOUT. Nothing to claim. Look for real bugs in: {area}\n"
+              "Prove each one with a script, then: night.py file-issue (see CONTRIBUTING.md, 'Scouting').\n"
+              "Finding nothing is a good result. If you cannot reproduce it, it is not an issue.")
+
+    def file_issue(self, a) -> None:
+        self.show_alerts()
+        filed = self.state.get("filed", 0)
+        if filed >= self.cfg["max_new_issues_per_run"]:
+            raise Stop("You have filed as many issues as one run may.")
+        known = [i for i in self.gh.pages("issues?state=all") if "pull_request" not in i]
+        tonight = [i for i in known if i["created_at"] >= self.night_start and _REPRO.search(i["body"] or "")]
+        if len(tonight) >= self.cfg["max_new_issues_per_night"]:
+            raise Stop("Tonight's limit on new issues is reached. Do not file this.")
+        for i in known:
+            same = difflib.SequenceMatcher(None, i["title"].lower(), a.title.lower()).ratio()
+            if same > 0.75:
+                raise Stop(f"REJECTED: looks like a duplicate of #{i['number']}: {i['title']}")
+        with open(a.repro, encoding="utf-8") as fh:
+            code = fh.read().replace("\r\n", "\n").strip()
+        if self.cfg["repro_must_mention"] not in code or "```" in code:
+            raise Stop(f"REJECTED: the repro must exercise {self.cfg['repro_must_mention']} (and contain no ``` fence).")
+        git("fetch", "-q", "origin")
+        spec = git("show", f"{self.nightly}:{a.spec_file}")
+        quote = " ".join(a.spec_quote.split())
+        if len(quote) < 20 or quote not in " ".join(spec.split()):
+            raise Stop(f"REJECTED: --spec-quote must be 20+ characters copied exactly from {a.spec_file}. "
+                       "If nothing in the repo says how it should behave, it is an opinion, not a bug.")
+        with checked_out(self.nightly):
+            verdict, out = run_repro(code)
+        if verdict != "bug":
+            raise Stop(f"REJECTED: NOT REPRODUCIBLE, SO NOT AN ISSUE ({verdict}). The script must exit {BUG} "
+                       f"twice on a clean {self.cfg['nightly']}, and {FIXED} once the bug is fixed.\n{out}")
+        body = (f"**What happens**\n{a.actual}\n\n**What should happen**\n{a.expected}\n\n"
+                f"**Where the repo says so** (`{a.spec_file}`)\n> {quote}\n\n"
+                f"**Repro**: exits {BUG} while the bug exists and {FIXED} once fixed. It showed the bug twice "
+                f"in a row on `{git('rev-parse', '--short', self.nightly)}` before this was filed.\n"
+                f"<!-- night:repro -->\n```python\n{code}\n```\n\n```\n{out}\n```\n\nFiled by **{self.run}**.")
+        labels = [READY, "bug"] + (["priority:high"] if a.high else [])
+        issue = self.gh.call("POST", "issues", {"title": a.title, "body": scrub(body), "labels": labels})
+        self.state["filed"] = filed + 1
+        self.save()
+        print(f"Filed #{issue['number']}: {issue['html_url']}")
+
+    def attempt(self, note: str) -> None:
+        self.show_alerts()
+        n = self.hold()
+        if self.state.get("kind") != "build":
+            raise Stop("try is for build tasks. Use approve or reject.")
+        limit, tries = self.cfg["max_tries"], self.state["tries"]
+        if len(tries) >= limit:
+            raise Stop(f"All {limit} tries are used. Run: night.py handoff")
+        need_clean()
+        git("fetch", "-q", "origin")
+        head = git("rev-parse", "HEAD")
+        try:
+            problems = self.verify(head, self.issue_repro(self.gh.call("GET", f"issues/{n}")))
+        except Stop as exc:
+            problems = [str(exc)]
+        tries.append(f"Try {len(tries) + 1}: {'passed' if not problems else 'failed'}. {note}")
+        self.state["ok_sha"] = None if problems else head
+        self.save()
+        self.gh.edit_comment(self.state["claim"], event_body(
+            {"event": "claim", "run": self.run, "night": self.night},
+            scrub(f"**{self.run}** claims this issue.\n\n" + "\n".join(f"- {t}" for t in tries))))
+        if not problems:
+            print("PASSED. Run: night.py submit --summary '...'")
+            return
+        print("FAILED:\n" + "\n".join(problems))
+        left = limit - len(tries)
+        print(f"\n{left} tries left." if left else
+              "\nThat was the last try. Stop fixing it. Run: night.py handoff --did --worked --failed --next-step")
+
+    def submit(self, summary: str) -> None:
+        self.show_alerts()
+        need_clean()
+        head = git("rev-parse", "HEAD")
+        if self.state.get("ok_sha") != head:
+            raise Stop("This commit has not passed. Run: night.py try")
+        n = self.hold()
+        branch = f"{self.cfg['branch_prefix']}{n}-{self.run}"
+        git("push", "-q", "origin", f"HEAD:refs/heads/{branch}")
+        title = self.gh.call("GET", f"issues/{n}")["title"]
+        pr = self.gh.call("POST", "pulls", {
+            "title": f"Fix #{n}: {title}", "head": branch, "base": self.cfg["nightly"],
+            "body": event_body({"event": "pr", "run": self.run, "issue": n},
+                               scrub(f"Fixes #{n}. Built by **{self.run}**.\n\n{summary}\n\n"
+                                     "The issue's repro passes and no new tests fail."))})
+        self.post(n, "done", f"**{self.run}** opened #{pr['number']} for review.")
+        self.gh.set_label(n, REVIEW, remove=(READY,))
+        self.finish(n, pr["number"])
+        print(f"Opened #{pr['number']}. A different run will review it. Run: night.py next")
+
+    def finish(self, *skip: int) -> None:
+        self.state["done"] = self.state.get("done", 0) + 1
+        self.state["skip"] = self.state.get("skip", []) + list(skip)
+        self.drop()
+        git("checkout", "-q", "--detach", self.nightly)
+
+    def handoff(self, a) -> None:
+        self.show_alerts()
+        n = self.hold()
+        if self.state.get("kind") != "build":
+            raise Stop("Use reject for a review.")
+        need_clean()
+        branch = f"{self.cfg['branch_prefix']}{n}-{self.run}"
+        git("push", "-q", "origin", f"HEAD:refs/heads/{branch}")
+        self.post(n, "handoff", f"**{self.run}** is handing this off after {len(self.state['tries'])} tries. "
+                  f"Work so far: `{branch}`.\n\n**Did:** {a.did}\n**Worked:** {a.worked}\n"
+                  f"**Didn't work:** {a.failed}\n**Try next:** {a.next_step}")
+        self.escalate(n)
+        self.finish(n)
+        print("Handed off. Run: night.py next")
+
+    def escalate(self, n: int) -> None:
+        if len(failed_runs(self.events(n))) >= self.cfg["max_agents_per_issue"]:
+            self.gh.set_label(n, HUMAN, remove=(READY, REVIEW))
+        else:
+            self.gh.set_label(n, READY, remove=(REVIEW,))
+
+    def reviewing(self) -> int:
+        self.show_alerts()
+        n = self.hold()
+        if self.state.get("kind") != "review":
+            raise Stop("You are not reviewing anything.")
+        return n
+
+    def approve(self, why: str) -> None:
+        n = self.reviewing()
+        issue_n, head = self.state["for_issue"], self.state["pr_head"]
+        need_clean()
+        git("fetch", "-q", "origin")
+        before = git("rev-parse", self.nightly)
+        problems = self.verify(head, self.issue_repro(self.gh.call("GET", f"issues/{issue_n}")))
+        if problems:
+            raise Stop("Cannot approve:\n" + "\n".join(problems) + "\nRun: night.py reject --why '...'")
+        git("fetch", "-q", "origin")
+        if git("rev-parse", self.nightly) != before:
+            raise Stop("Nightly moved while this was being tested. Run approve again.")
+        self.hold()
+        # sha: GitHub refuses the merge if the branch changed after it was reviewed.
+        self.gh.call("PUT", f"pulls/{n}/merge", {"sha": head, "merge_method": "merge"})
+        self.post(n, "done", f"**{self.run}** reviewed and merged this into `{self.cfg['nightly']}`. {why}")
+        self.gh.comment(issue_n, f"Fixed in #{n}, merged into `{self.cfg['nightly']}`.")
+        self.gh.set_label(issue_n, remove=(REVIEW, READY))
+        self.gh.call("PATCH", f"issues/{issue_n}", {"state": "closed", "state_reason": "completed"})
+        self.morning_pr()
+        self.finish(n)
+        print("Merged into nightly. Run: night.py next")
+
+    def reject(self, why: str) -> None:
+        n = self.reviewing()
+        issue_n, builder = self.state["for_issue"], self.state["builder"]
+        self.gh.comment(issue_n, event_body(
+            {"event": "handoff", "run": builder, "night": self.night},
+            scrub(f"**{self.run}** reviewed #{n} by {builder} and sent it back.\n\n**Why:** {why}")))
+        self.post(n, "done", f"**{self.run}** sent this back. {why}")
+        self.gh.call("PATCH", f"pulls/{n}", {"state": "closed"})
+        self.escalate(issue_n)
+        self.finish(n)
+        print("Sent back. Run: night.py next")
+
+    def not_a_bug(self, why: str) -> None:
+        self.show_alerts()
+        n = self.hold()
+        if self.state.get("kind") != "build":
+            raise Stop("Only for build tasks.")
+        need_clean()
+        self.close_unproven(n, why)
+        self.finish(n)
+        print("Closed. Run: night.py next")
+
+    def alert(self, text: str) -> None:
+        self.show_alerts()
+        self.post(self.alerts_number, "alert", f"{text}\n\n(from {self.run})")
+        print("Alert sent. Every running agent sees it on its next night.py command.")
+
+    def morning_pr(self) -> None:
+        """Keep one open pull request from nightly to main: that is the owner's morning check."""
+        owner = self.cfg["repo"].split("/")[0]
+        head = f"{owner}:{self.cfg['nightly']}"
+        if self.gh.call("GET", f"pulls?state=open&base={self.cfg['main']}&head={head}"):
+            return
+        self.gh.call("POST", "pulls", {
+            "title": "Night shift: ready for your check", "head": self.cfg["nightly"],
+            "base": self.cfg["main"], "body": "Everything agents fixed, reviewed and merged into "
+            f"`{self.cfg['nightly']}`. Agents never merge this one. Issues labelled `{HUMAN}` need you."})
+
+    def bootstrap(self) -> None:
+        have = {l["name"] for l in self.gh.pages("labels")}
+        for name, colour in LABELS.items():
+            if name not in have:
+                self.gh.call("POST", "labels", {"name": name, "color": colour})
+        try:
+            issue = self.alerts_issue()
+        except Stop:
+            issue = self.gh.call("POST", "issues", {
+                "title": "Night shift alerts", "labels": [ALERTS],
+                "body": "Agents post here when something affects other running agents, and every agent "
+                "sees new alerts between steps.\n\n**Close this issue to stop the night shift.** "
+                "Reopen it to allow it again. Comments from accounts outside "
+                "`.night/config.json` are ignored."})
+        print(f"Ready. Alerts issue: #{issue['number']}")
+
+    def status(self) -> None:
+        self.show_alerts()
+        for i in self.gh.pages("issues?state=open"):
+            names = sorted(l["name"] for l in i["labels"] if l["name"].startswith("night:"))
+            if "pull_request" not in i or names:
+                live = live_claims(self.events(i["number"]), self.night)
+                print(f"#{i['number']} {names} {('held by ' + live[0]['run']) if live else ''} {i['title']}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="night.py", description="Night shift: read CONTRIBUTING.md first.")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    for name in ("next", "status", "bootstrap"):
+        sub.add_parser(name)
+    sub.add_parser("try").add_argument("--note", required=True)
+    sub.add_parser("submit").add_argument("--summary", required=True)
+    for name in ("approve", "reject", "not-a-bug"):
+        sub.add_parser(name).add_argument("--why", required=True)
+    sub.add_parser("alert").add_argument("text")
+    h = sub.add_parser("handoff")
+    for f in ("--did", "--worked", "--failed", "--next-step"):
+        h.add_argument(f, required=True)
+    f = sub.add_parser("file-issue")
+    for flag in ("--title", "--repro", "--actual", "--expected", "--spec-file", "--spec-quote"):
+        f.add_argument(flag, required=True)
+    f.add_argument("--high", action="store_true", help="blocks other work")
+    a = p.parse_args(argv)
+    try:
+        night = Night(load_config())
+        {"next": night.next, "status": night.status, "bootstrap": night.bootstrap,
+         "try": lambda: night.attempt(a.note), "submit": lambda: night.submit(a.summary),
+         "approve": lambda: night.approve(a.why), "reject": lambda: night.reject(a.why),
+         "not-a-bug": lambda: night.not_a_bug(a.why), "alert": lambda: night.alert(a.text),
+         "handoff": lambda: night.handoff(a), "file-issue": lambda: night.file_issue(a)}[a.cmd]()
+    except Stop as exc:
+        print(exc)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
