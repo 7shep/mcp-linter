@@ -146,6 +146,18 @@ class FixResultTests(unittest.TestCase):
         fixed, _ = fix_result(result("Error: file not found"), FixOptions(errors=False))
         self.assertFalse(fixed.is_error)
 
+    def test_titled_document_is_not_an_error(self):
+        for doc in ("Error handling guide\n\nUse try/except.\n",
+                    "Exception hierarchy\r\n\r\nAll inherit from BaseException."):
+            fixed, rep = fix_result(result(doc), FixOptions())
+            self.assertFalse(fixed.is_error, doc)
+            self.assertFalse(rep.error_flagged)
+        for message in ("Error: no such file\n\nCheck the path.",
+                        "Error executing tool search", "Failed to connect\n\nRetry later.",
+                        "Error reading file /x\n\nPermission denied", "Error 404\n\nNot found"):
+            fixed, _ = fix_result(result(message), FixOptions())
+            self.assertTrue(fixed.is_error, message)
+
     def test_paging_can_be_switched_off(self):
         fixed, rep = fix_result(result(BIG), FixOptions(paging=False))
         self.assertFalse(rep.paged)
