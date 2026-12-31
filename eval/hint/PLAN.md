@@ -49,6 +49,12 @@ so no data is shared. The old 45 tasks are not used.
 Claude Haiku 5.5 (`claude-haiku-5-5`), only the MCP server's tools, 25 turns at most.
 90 tasks x 4 versions x 2 repeats = **720 runs**, all on one machine and one Claude Code version.
 
+Runs go through `claude-study.sh`, which turns off `CLAUDE.md` and memory files. Added 2026-12-31,
+before the first study run: a check on practice tasks showed that the agent could read the
+owner's personal instructions, about 470 extra tokens per step. The pilot (2026-12-22) ran without
+this, on Claude Code 2.1.355, and carried more fixed text than study runs do. That text was the
+same for all four versions, and the pilot is not study data.
+
 ## Analysis
 
 **Main test:** share of correct answers on the 72 late tasks, B minus A, with a bootstrap 95%
@@ -98,4 +104,4 @@ data and this repository, which holds the answers, kept out of the agent's reach
     # study: 720 runs; run the same command again to resume after a usage limit
     mcp-lint eval --run --tasks eval/hint/tasks --servers records --split test --runs 2 \
       --conditions note_none,note_flag,note_range,note_full --model claude-haiku-5-5 \
-      --workers 3 --results eval/hint/results/study.jsonl
+      --workers 3 --claude eval/hint/claude-study.sh --results eval/hint/results/study.jsonl
