@@ -22,6 +22,7 @@ string arguments, so fixtures can point at a local sandbox and avoid secrets.
 from __future__ import annotations
 
 import json
+import math
 import os
 import string
 from dataclasses import dataclass, field
@@ -154,6 +155,14 @@ def check_probe(probe: Probe, tools: dict[str, ToolDef]) -> list[str]:
     return problems
 
 
+def _is_multiple(value: float, step: float) -> bool:
+    try:
+        rest = value % step
+        return math.isclose(rest, 0, abs_tol=1e-9) or math.isclose(rest, step, rel_tol=1e-9)
+    except OverflowError:  # an integer too big to compare with a float
+        return False
+
+
 def _fits(value: Any, schema: dict[str, Any]) -> bool:
     """Whether a placeholder passes a schema's type and size limits."""
     types = schema.get("type")
@@ -170,6 +179,9 @@ def _fits(value: Any, schema: dict[str, Any]) -> bool:
             return False  # a stub like "TODO" can't be assumed to match
         return limit("minLength", 0) <= len(value) <= limit("maxLength", len(value))
     if isinstance(value, (int, float)) and not isinstance(value, bool):
+        step = limit("multipleOf", 0)
+        if step and not _is_multiple(value, step):
+            return False
         return (limit("minimum", value) <= value <= limit("maximum", value)
                 and not value <= limit("exclusiveMinimum", value - 1)
                 and not value >= limit("exclusiveMaximum", value + 1))
@@ -188,14 +200,23 @@ def _placeholder(spec: dict[str, Any]) -> Any:
     kind = spec.get("type")
     if isinstance(kind, list):
         kind = next((k for k in kind if k != "null"), None)
-    if kind is None:
-        options = spec.get("anyOf") or spec.get("oneOf")
-        branches = [b for b in (options if isinstance(options, list) else [])
-                    if isinstance(b, dict) and b.get("type") != "null"]
-        if branches:
-            # The first branch whose stub passes it, else the first branch's stub.
-            stubs = [_placeholder(b) for b in branches]
-            return next((v for v, b in zip(stubs, branches) if _fits(v, b)), stubs[0])
+    options = spec.get("anyOf") or spec.get("oneOf")
+    options = [b for b in options if isinstance(b, dict)] if isinstance(options, list) else []
+    branches = [b for b in options if b.get("type") != "null"]
+    if options and not branches and kind is None:
+        return None  # null is the only branch there is
+    if branches:
+        # A branch applies on top of the parameter's own keywords, so a stub must pass both.
+        parent = {k: v for k, v in spec.items() if k not in ("anyOf", "oneOf")}
+        merged = [{**parent, **b} for b in branches]
+        stubs = [_placeholder(m) for m in merged]
+        bounds = [(m.get(key), b) for m, b in zip(merged, branches) for key in ("minimum", "maximum")]
+        # Plain stubs first, then a branch's own numeric limits.
+        for value, branch in [*zip(stubs, branches), *(x for x in bounds if type(x[0]) in (int, float))]:
+            if _fits(value, parent) and _fits(value, branch):
+                return value
+        if kind is None:
+            return stubs[0]
     return {
         "integer": 1,
         "number": 1,

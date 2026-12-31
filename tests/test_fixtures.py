@@ -180,6 +180,18 @@ class TemplateTests(unittest.TestCase):
                 })
                 self.assertIn(template([tool])["probes"][0]["args"]["count"], (1, "TODO"))
 
+    def test_placeholder_respects_multiple_of_parent_type_and_null_only(self):
+        def stub(spec):
+            tool = ToolDef("get", input_schema={"type": "object", "properties": {"count": spec},
+                                                "required": ["count"]})
+            return template([tool])["probes"][0]["args"]["count"]
+
+        even = {"type": "integer", "multipleOf": 2}
+        self.assertEqual(stub({"anyOf": [even, {"type": "string"}]}), "TODO")
+        self.assertEqual(stub({"type": "integer", "anyOf": [{"minimum": 10}, {"maximum": 0}]}), 10)
+        self.assertEqual(stub({"type": "integer", "oneOf": [{"minimum": 10}, {"maximum": 5}]}), 1)
+        self.assertIsNone(stub({"anyOf": [{"type": "null"}]}))
+
     def test_template_round_trips_through_loader(self):
         path = write_tmp(template([SEARCH]))
         try:
