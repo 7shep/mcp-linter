@@ -37,7 +37,7 @@ class CheckCommandTests(unittest.TestCase):
             with open(path, "w", encoding="utf-8") as fh:
                 json.dump([{"name": "t", "inputSchema": {"type": "object", "properties": ["a"]}}], fh)
             for argv in (["check", path],
-                         ["init-fixtures", "--from", path, "--out", os.path.join(tmp, "f.json")]):
+                         ["init-fixtures", os.path.join(tmp, "f.json"), "--from", path]):
                 err = io.StringIO()
                 with self.subTest(argv[0]), contextlib.redirect_stderr(err):
                     code, _ = run_cli(*argv)
