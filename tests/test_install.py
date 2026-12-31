@@ -138,6 +138,19 @@ class PythonTests(unittest.TestCase):
         self.assertEqual(lint_command(["uvx", "./local_pkg"]), [])
 
 
+class UvOptionValueTests(unittest.TestCase):
+    def test_option_value_is_not_read_as_the_package(self):
+        self.assertEqual(
+            kinds(["uvx", "--python-preference", "only-managed", "mcp-server-git==1.0.0"]), [])
+
+    def test_with_after_value_options_is_checked(self):
+        for flag, value in (("--group", "dev"), ("--extra", "cli"), ("--package", "server")):
+            with self.subTest(flag=flag):
+                self.assertEqual(
+                    kinds(["uv", "run", flag, value, "--with", "requests", "server.py"]),
+                    ["unpinned"])
+
+
 class PipTests(unittest.TestCase):
     def test_no_hashes_for_pip_forms(self):
         for argv in (["pip", "install", "foo"], ["pip3", "install", "-r", "req.txt"],
