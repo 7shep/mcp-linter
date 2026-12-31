@@ -119,6 +119,13 @@ _DOCKER_VALUE = frozenset("""
     --health-retries --health-timeout --health-start-period --stop-signal --stop-timeout
     --cidfile --annotation --cpuset-cpus --cpuset-mems --memory-swap --memory-reservation
     --blkio-weight --isolation --cgroupns --userns --mac-address --cpu-shares -c
+    --pids-limit --volumes-from --volume-driver --network-alias --link-local-ip --domainname
+    --memory-swappiness --kernel-memory --oom-score-adj --storage-opt --cgroup-parent
+    --detach-keys --health-start-interval --blkio-weight-device --device-cgroup-rule
+    --device-read-bps --device-read-iops --device-write-bps --device-write-iops
+    --cpu-period --cpu-quota --cpu-rt-period --cpu-rt-runtime --cpu-count --cpu-percent
+    --io-maxbandwidth --io-maxiops
+    --pod --secret --authfile --arch --os --variant --tz --umask --uidmap --gidmap
 """.split())
 
 
