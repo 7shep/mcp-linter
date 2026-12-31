@@ -668,10 +668,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         report = to_json(server, tools, findings, probes,
                          include_responses=getattr(args, "include_responses", False), score=score)
-        if target is not None:
-            _write_json_scrubbed(args.json, report, scrub)
-        else:
-            write_json(args.json, report)
+        try:
+            if target is not None:
+                _write_json_scrubbed(args.json, report, scrub)
+            else:
+                write_json(args.json, report)
+        except OSError as exc:
+            return _err(f"cannot write {args.json}: {exc.strerror or exc}")
         print(f"\nJSON report written to {args.json}")
 
     if args.fail_under is not None and score.score < args.fail_under:
