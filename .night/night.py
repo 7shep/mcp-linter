@@ -452,6 +452,7 @@ class Night:
 
         queue = [i for i in self.gh.pages(f"issues?state=open&labels={READY}&sort=created&direction=asc")
                  if "pull_request" not in i and i["user"]["login"] in self.cfg["trusted"]
+                 and not i["assignees"]  # a person is on it
                  and i["number"] not in skip | self.covered]
         queue.sort(key=lambda i: "priority:high" not in {l["name"] for l in i["labels"]})
         for issue in queue:
@@ -641,9 +642,13 @@ class Night:
             # Bots race to fix public issues, so many arrive late. Those get a label, not an agent.
             if LATE in {l["name"] for l in pr["labels"]}:
                 continue
-            if fixes and self.gh.call("GET", f"issues/{fixes.group(1)}")["state"] == "closed":
+            issue = self.gh.call("GET", f"issues/{fixes.group(1)}") if fixes else None
+            if issue and issue["state"] == "closed":
                 self.gh.set_label(n, LATE)
                 continue
+            if self.cfg["require_assignment"] and pr["user"]["login"] not in {
+                    a["login"] for a in (issue or {}).get("assignees", [])}:
+                continue  # pr-gate.yml closes these; do not spend a review on them
             if not self.claim(n, "review"):
                 continue
             pr = self.gh.call("GET", f"pulls/{n}")  # the list may be stale; this is not

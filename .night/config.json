@@ -4,6 +4,7 @@
   "alerts_issue": 16,
   "review_bots": ["chatgpt-codex-connector[bot]"],
   "bot_wait_minutes": 15,
+  "require_assignment": true,
   "nightly": "nightly",
   "main": "main",
   "branch_prefix": "claude/night-",

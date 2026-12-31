@@ -213,7 +213,9 @@ class OutsideTests(unittest.TestCase):
         self.pr = {"number": 7, "draft": False, "state": "open", "labels": [], "title": "t", "body": "Fixes #5",
                    "user": {"login": "stranger"}, "base": {"ref": "main"}, "head": {"sha": "s1"}}
         self.gh.pages = lambda path: [self.pr]
-        self.gh.call = lambda *a: self.pr
+        self.assigned = [{"login": "stranger"}]
+        self.gh.call = lambda m, path, *a: self.pr if path.startswith("pulls") else {
+            "state": "open", "assignees": self.assigned}
 
     def pick(self, name="a", begun=()):
         a = agent(self.gh, name)
@@ -232,6 +234,12 @@ class OutsideTests(unittest.TestCase):
         self.assertFalse(self.pick()[1])
         self.gh.set_label.assert_called_once_with(7, N.LATE)
         self.assertEqual(self.gh.comments(7), [])
+
+    def test_no_review_unless_the_author_was_assigned_the_issue(self):
+        self.assigned = [{"login": "someone-else"}]
+        self.assertFalse(self.pick()[1])
+        self.assigned, self.pr["body"] = [{"login": "stranger"}], "no issue"
+        self.assertFalse(self.pick()[1])
 
     def test_reviewed_once_per_commit(self):
         a, _ = self.pick("a")
