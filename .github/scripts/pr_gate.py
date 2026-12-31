@@ -1,6 +1,6 @@
 """Check a pull request against CONTRIBUTING.md: assigned issue first, then proof it was run.
 
-Runs from the default branch in pr-gate.yml. It only reads the pull request's text through
+Runs on a timer from the default branch in pr-gate.yml, over every open pull request. It only reads the pull request's text through
 the API and never checks out its code. Standard library plus the `gh` command.
 """
 
@@ -14,6 +14,8 @@ import sys
 
 MARK = "<!-- pr-gate -->"
 INSIDERS = {"OWNER", "MEMBER", "COLLABORATOR"}
+CONFIG = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                      ".night", "config.json")
 _FIXES = re.compile(r"\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?):?\s+#(\d+)\b", re.I)
 
 
@@ -31,13 +33,19 @@ def section(text: str, title: str) -> str:
     return m.group(1).strip() if m else ""
 
 
+def test_output_regex() -> str:
+    """What the end of a real test run looks like in this project."""
+    with open(CONFIG, encoding="utf-8") as fh:
+        return json.load(fh)["test_output_regex"]
+
+
 def missing_proof(body: str | None) -> list[str]:
     text, missing = visible(body), []
     shown = section(text, "Before and after")
     if len(shown) < 40 and not re.search(r"!\[[^\]]*\]\(\S+\)|<img\s", shown):
         missing.append("**Before and after**: what you ran and what it printed, or a screenshot.")
-    if not re.search(r"\bRan [1-9]\d* tests? in \d", section(text, "Test output")):
-        missing.append("**Test output**: the end of the full test run, including the `Ran ... tests in ...` line.")
+    if not re.search(test_output_regex(), section(text, "Test output"), re.M):
+        missing.append("**Test output**: the end of the full test run, including the line that says how many tests ran.")
     if not re.search(r"^\s*[-*] \[x\]", section(text, "Confirmation"), re.M | re.I):
         missing.append("**Confirmation**: tick the box once it is true.")
     return missing
@@ -91,7 +99,7 @@ def main(n: int) -> int:
     if missing:
         say(n, "Thanks. Before this can be reviewed, please add to the description:\n\n"
                + "\n".join(f"- {m}" for m in missing)
-               + f"\n\nEdit the description and this check runs again. See {guide}.")
+               + f"\n\nEdit the description, and it is checked again within about 15 minutes. See {guide}.")
         print("::error::The description is missing proof that this was run.")
         return 1
     if any(c["body"].startswith(MARK) for c in api("GET", f"issues/{n}/comments?per_page=100")):
@@ -100,5 +108,18 @@ def main(n: int) -> int:
     return 0
 
 
+def sweep() -> int:
+    """Check every open pull request. One that can't be checked doesn't stop the rest."""
+    broken = 0
+    for pr in api("GET", "pulls?state=open&per_page=100"):
+        print(f"#{pr['number']}")
+        try:
+            main(pr["number"])
+        except RuntimeError as exc:
+            print(f"::error::{exc}")
+            broken = 1
+    return broken
+
+
 if __name__ == "__main__":
-    sys.exit(main(int(sys.argv[1])))
+    sys.exit(main(int(sys.argv[1])) if len(sys.argv) > 1 else sweep())

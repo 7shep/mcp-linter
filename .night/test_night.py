@@ -12,7 +12,8 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import night as N  # noqa: E402
 
-CFG = {**N.load_config(), "trusted": ["owner"]}
+CFG = {**N.load_config(), "trusted": ["owner"], "repro_must_mention": "your_project",
+       "review_bots": ["chatgpt-codex-connector[bot]"]}
 
 
 class FakeGitHub:
@@ -117,7 +118,7 @@ class ReproTests(unittest.TestCase):
 class TryTests(unittest.TestCase):
     def test_a_fourth_try_is_refused(self):
         gh = FakeGitHub()
-        gh.call = mock.Mock(return_value={"body": ""})
+        gh.call = mock.Mock(return_value={"body": "", "labels": []})
         a = agent(gh, "a")
         a.claim(42, "issue")
         a.state["kind"] = "build"
@@ -272,6 +273,120 @@ class OutsideTests(unittest.TestCase):
             a.verdict(True, "fine")
 
 
+class QueueTests(unittest.TestCase):
+    """Work while there is work. Scout only when asked to, and only on an empty queue."""
+
+    def setUp(self):
+        self.gh, self.issues, self.claims = FakeGitHub(), [], 0
+        self.gh.pages = self.pages
+        self.gh.call = lambda m, path, *a: [] if path.startswith("pulls") else self.issues[0]
+        self.out = []
+        for p in (mock.patch.object(N, "git", return_value=""), mock.patch.object(N, "need_clean"),
+                  mock.patch("builtins.print", lambda *a, **k: self.out.append(" ".join(map(str, a))))):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def pages(self, path):
+        if path.startswith("issues/comments"):
+            return [{"id": i, "user": {"login": "owner"}, "body": N.event_body(
+                {"event": "claim", "run": "x", "night": "2026-12-31"}, "")} for i in range(self.claims)]
+        return self.issues if path.startswith("issues?") else []
+
+    def add_issue(self):
+        self.issues.append({"number": 5, "title": "t", "body": "", "state": "open", "assignees": [],
+                            "user": {"login": "owner"}, "labels": [{"name": N.READY}]})
+
+    def worker(self, name="a"):
+        a = agent(self.gh, name)
+        a.alerts_number, a.alert_events, a.show_alerts, a.install = 16, [], lambda: None, lambda: None
+        a.confirm = lambda issue: True
+        return a
+
+    def said(self, text):
+        return any(text in line for line in self.out)
+
+    def test_a_worker_ends_on_an_empty_queue_and_a_scout_scouts_once(self):
+        self.worker().next()
+        self.assertTrue(self.said("NOTHING TO DO"))
+        self.assertFalse(self.said("SCOUT"))
+        scout = self.worker("s")
+        scout.next(scout=True)
+        self.assertTrue(self.said("SCOUT"))
+        self.out.clear()
+        scout.next()
+        self.assertTrue(self.said("NOTHING TO DO"))
+
+    def test_a_scout_works_first_and_never_scouts_while_an_issue_waits(self):
+        self.add_issue()
+        self.worker("a").next(scout=True)
+        self.assertTrue(self.said("BUILD #5"))
+        self.worker("b").next(scout=True)  # claimed by a, so still in the queue
+        self.assertFalse(self.said("SCOUT"))
+
+    def ask(self, *labels, body="Make it blue"):
+        self.add_issue()
+        self.issues[-1]["labels"] += [{"name": x} for x in (N.REQUEST, *labels)]
+        self.issues[-1]["body"] = body
+
+    def real_worker(self):
+        a = self.worker()
+        del a.confirm
+        return a
+
+    def test_a_feature_request_is_built_without_a_repro(self):
+        self.ask("enhancement")
+        self.real_worker().next()
+        self.assertTrue(self.said("BUILD #5"))
+        self.assertTrue(self.said("Done when"))
+        self.assertFalse(self.said("prove"))
+
+    def test_a_reported_bug_has_to_be_proven_before_a_try(self):
+        self.ask("bug")
+        a = self.real_worker()
+        a.next()
+        self.assertTrue(self.said("prove --repro"))
+        with self.assertRaisesRegex(N.Stop, "Prove the bug first"):
+            a.attempt("n")
+        path = os.path.join(tempfile.mkdtemp(), "r.py")
+        for code, ok in (("pass", False), ("import sys; sys.exit(42)", True)):
+            with open(path, "w") as fh:
+                fh.write("# your_project\n" + code)
+            with mock.patch.object(N, "checked_out"):
+                if ok:
+                    a.prove(path)
+                else:
+                    with self.assertRaisesRegex(N.Stop, "NOT REPRODUCED"):
+                        a.prove(path)
+        self.assertIn("sys.exit(42)", a.proof(5))
+
+    def test_a_reported_bug_nobody_can_reproduce_is_closed(self):
+        self.ask("bug")
+        a = self.real_worker()
+        a.next()
+        with mock.patch.object(a, "close_unproven") as close:
+            a.not_a_bug("tried x")
+        close.assert_called_once_with(5, "tried x")
+
+    def test_a_blocked_request_waits(self):
+        self.ask(body="x\nBlocked by: #3")
+        self.real_worker().next()
+        self.assertTrue(self.said("NOTHING TO DO"))  # the fake answers every issue as open
+
+    def test_peek_claims_nothing(self):
+        self.worker().peek()
+        self.assertTrue(self.said("NOTHING TO DO"))
+        self.add_issue()
+        self.worker().peek()
+        self.assertTrue(self.said("WORK WAITING (#5)"))
+        self.assertEqual(self.gh.comments(5), [])
+
+    def test_the_nightly_limit_stops_new_tasks(self):
+        self.add_issue()
+        self.claims = CFG["max_tasks_per_night"]
+        with self.assertRaisesRegex(N.Stop, "limit is reached"):
+            self.worker().next()
+
+
 class FindingTests(unittest.TestCase):
     BOT = "chatgpt-codex-connector[bot]"
 
@@ -293,12 +408,12 @@ class FindingTests(unittest.TestCase):
     def call(self, method, path, data=None):
         if path.endswith("/replies"):
             self.thread.append({"id": 2, "user": {"login": "owner"}, "body": data["body"], "in_reply_to_id": 1})
-        return {"body": "", "number": 7}
+        return {"body": "", "number": 7, "labels": []}
 
     def settle(self, code):
         path = os.path.join(tempfile.mkdtemp(), "r.py")
         with open(path, "w") as fh:
-            fh.write("# mcp_lint\n" + code)
+            fh.write("# your_project\n" + code)
         self.a.finding(1, path, "why")
 
     def test_the_script_decides_and_a_real_one_must_be_fixed(self):
@@ -312,7 +427,53 @@ class FindingTests(unittest.TestCase):
         self.settle("pass")
         self.assertEqual([r for r in self.a.pr_repros(7, 5) if r], [])
         with self.assertRaisesRegex(N.Stop, "nothing to fix"):
-            self.a.fix_pr("n")
+            self.a.fix_pr("n", "s")
+
+    NOTE = "The parser dropped the last line, so I kept it."
+    NEXT = "Check read_all() in src/a.py with an empty file."
+
+    def last(self):
+        return self.gh.comments(7)[-1]["body"]
+
+    def use_git(self, head="s2"):
+        N.git.side_effect = lambda *a, **k: {"ls-files": "src/a.py\nREADME.md", "merge-base": "s1"}.get(
+            a[0], "base" if a[-1] == self.a.nightly else head)
+
+    def test_a_fix_explains_itself_when_it_is_passed_on(self):
+        self.settle("import sys; sys.exit(42)")
+        self.use_git()
+        self.a.verify = mock.Mock(side_effect=[["new test failures: test_x\nValueError: boom"], []])
+        self.a.fix_pr("I tried trimming the input before parsing it.", self.NEXT)
+        self.a.fix_pr(self.NOTE, self.NEXT)
+        for text in ("Try 1: failed", "trimming the input", "ValueError: boom", self.NOTE, self.NEXT):
+            self.assertIn(text, self.last())
+        self.assertEqual(N.live_claims(self.a.events(7), self.a.night), [])
+
+    def test_a_vague_note_is_refused_and_the_claim_kept(self):
+        self.use_git()
+        for why, step in (("It failed.", self.NEXT), (self.NOTE, "Look at the parser more closely next time.")):
+            with self.assertRaises(N.Stop):
+                self.a.reject(why, step)
+        self.assertEqual(self.a.hold(), 7)
+
+    def test_a_stuck_reviewer_can_hand_off_with_its_work(self):
+        self.settle("import sys; sys.exit(42)")
+        self.use_git()
+        self.gh.set_label = mock.Mock()
+        self.a.handoff(mock.Mock(did=self.NOTE, worked="Nothing", failed=self.NOTE, next_step=self.NEXT))
+        self.assertIn("claude/night-7-a", self.last())
+        self.assertIn(self.NEXT, self.last())
+        self.assertTrue(self.a.events(7)[-1]["real"])
+        self.assertEqual(N.live_claims(self.a.events(7), self.a.night), [])
+        self.gh.set_label.assert_not_called()  # one agent giving up doesn't call the owner yet
+        with mock.patch("builtins.print") as said:
+            agent(self.gh, "b").print_notes(7)
+        self.assertIn(self.NEXT, str(said.call_args_list))
+
+    def test_triage_leaves_findings_on_protected_files_to_the_owner(self):
+        self.assertEqual(len(self.a.triage_findings(7)), 1)
+        self.thread[0]["path"] = ".night/night.py"
+        self.assertEqual(self.a.triage_findings(7), [])
 
     def test_a_crashing_script_settles_nothing_and_blocks_approval(self):
         with self.assertRaisesRegex(N.Stop, "settles nothing"):

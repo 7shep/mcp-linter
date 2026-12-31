@@ -48,6 +48,16 @@ class CheckCommandTests(unittest.TestCase):
         code, _ = run_cli("check", SAMPLE, "--fail-on", "never")
         self.assertEqual(code, 0)
 
+    def test_unwritable_json_path_is_a_usage_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "missing", "report.json")
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                code, out = run_cli("check", SAMPLE, "--json", path)
+        self.assertEqual(code, 2)
+        self.assertIn(f"cannot write {path}", err.getvalue())
+        self.assertNotIn("JSON report written", out)
+
     def test_json_report(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "report.json")

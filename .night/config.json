@@ -11,7 +11,8 @@
   "day_starts_utc_hour": 17,
   "max_tries": 3,
   "max_agents_per_issue": 2,
-  "max_tasks_per_run": 2,
+  "max_tasks_per_run": 5,
+  "max_tasks_per_night": 40,
   "max_new_issues_per_run": 3,
   "max_new_issues_per_night": 15,
   "max_outside_reviews_per_night": 8,
@@ -20,6 +21,7 @@
   "test_parts": "tests/test_*.py",
   "test_jobs": 4,
   "test_failure_regex": "^(?:FAIL|ERROR): (.+)$",
+  "test_output_regex": "\\bRan [1-9]\\d* tests? in \\d",
   "test_paths": ["tests/"],
   "repro_must_mention": "mcp_lint",
   "protected_paths": [

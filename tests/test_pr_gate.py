@@ -1,7 +1,9 @@
 """The contribution rules check (.github/scripts/pr_gate.py)."""
 
 import importlib.util
+import json
 import os
+import re
 import unittest
 from unittest import mock
 
@@ -14,7 +16,7 @@ _spec.loader.exec_module(gate)
 GOOD = """Fixes #5
 
 ## Before and after
-Ran mcp-lint check x.json. Before: a traceback. After: exit 2 with a message.
+Ran the-tool check x.json. Before: a traceback. After: exit 2 with a message.
 
 ## Test output
 ```
@@ -29,6 +31,12 @@ OK
 
 
 class PrGateTests(unittest.TestCase):
+    def setUp(self):
+        # Fixed here, so these tests hold whatever a project's own test output looks like.
+        patch = mock.patch.object(gate, "test_output_regex", return_value=r"\bRan [1-9]\d* tests? in \d")
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def run_gate(self, body=GOOD, assignees=("dev",), issue_state="open", association="NONE", comments=()):
         pr = {"state": "open", "user": {"login": "Dev"}, "author_association": association, "body": body,
               "base": {"repo": {"html_url": "u", "default_branch": "main"}}}
@@ -59,7 +67,7 @@ class PrGateTests(unittest.TestCase):
                 self.assertTrue(self.closed())
 
     def test_missing_proof_fails_but_stays_open(self):
-        for cut in ("Ran 1107 tests in 150.2s", "[x]", "Ran mcp-lint check x.json. Before: a traceback. After: exit 2"):
+        for cut in ("Ran 1107 tests in 150.2s", "[x]", "Ran the-tool check x.json. Before: a traceback. After: exit 2"):
             with self.subTest(cut):
                 self.assertEqual(self.run_gate(body=GOOD.replace(cut, "")), 1)
                 self.assertFalse(self.closed())
@@ -72,7 +80,7 @@ class PrGateTests(unittest.TestCase):
         self.assertEqual(len(gate.missing_proof(template)), 3)
 
     def test_a_screenshot_counts_and_windows_line_endings_work(self):
-        body = GOOD.replace("Ran mcp-lint check x.json. Before: a traceback. After: exit 2 with a message.",
+        body = GOOD.replace("Ran the-tool check x.json. Before: a traceback. After: exit 2 with a message.",
                             "![after](https://github.com/user-attachments/assets/1)")
         self.assertEqual(gate.missing_proof(body.replace("\n", "\r\n")), [])
 
@@ -84,6 +92,17 @@ class PrGateTests(unittest.TestCase):
         old = {"id": 3, "user": {"login": "github-actions[bot]"}, "body": gate.MARK + "\nold"}
         self.assertEqual(self.run_gate(body=GOOD.replace("[x]", "[ ]"), comments=[old]), 1)
         self.assertEqual([w[:2] for w in self.writes], [("PATCH", "issues/comments/3")])
+
+    def test_this_projects_own_setting_is_a_working_pattern(self):
+        with open(gate.CONFIG, encoding="utf-8") as fh:
+            re.compile(json.load(fh)["test_output_regex"])
+
+    def test_a_sweep_checks_every_pull_request_even_if_one_breaks(self):
+        with mock.patch.object(gate, "api", return_value=[{"number": 1}, {"number": 2}]), \
+                mock.patch.object(gate, "main", side_effect=[RuntimeError("x"), 1]) as main, \
+                mock.patch("builtins.print"):
+            self.assertEqual(gate.sweep(), 1)
+        self.assertEqual([c.args[0] for c in main.call_args_list], [1, 2])
 
 
 if __name__ == "__main__":
