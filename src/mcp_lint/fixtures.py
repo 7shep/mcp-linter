@@ -171,7 +171,7 @@ def _wrong_value(spec: dict[str, Any]) -> Any:
     kind = spec.get("type")
     if isinstance(kind, list):
         kind = next((k for k in kind if k != "null"), None)
-    return {
+    value = {
         "string": 12345,
         "integer": "not-a-number",
         "number": "not-a-number",
@@ -179,6 +179,10 @@ def _wrong_value(spec: dict[str, Any]) -> Any:
         "array": "not-an-array",
         "object": "not-an-object",
     }.get(kind)
+    if value is None:
+        return None
+    # In a union such as ["string", "integer"], the value must fit none of the types.
+    return next((v for v in (value, True, [], {}) if not _type_ok(v, spec)), None)
 
 
 def _unknown_value(name: str) -> str:

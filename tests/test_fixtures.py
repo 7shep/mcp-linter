@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
-from mcp_lint.fixtures import FixtureError, Probe, check_probe, load_fixtures, template
+from mcp_lint.fixtures import FixtureError, Probe, _type_ok, check_probe, error_probes, load_fixtures, template
 from mcp_lint.models import ToolDef
 from mcp_lint.probe import capture
 
@@ -106,6 +106,23 @@ class CheckProbeTests(unittest.TestCase):
     def test_expect_error_skips_arg_checks_but_not_safety(self):
         self.assertEqual(check_probe(Probe("search", {"limit": "bad"}, expect_error=True), TOOLS), [])
         self.assertTrue(check_probe(Probe("write", {}, expect_error=True), TOOLS))
+
+
+class WrongTypeProbeTests(unittest.TestCase):
+    def wrong_values(self, types):
+        tool = ToolDef("get", input_schema={"type": "object", "properties": {"ref": {"type": types}},
+                                            "required": ["ref"]},
+                       annotations={"readOnlyHint": True})
+        return [p.args["ref"] for p in error_probes([tool]) if "wrong type" in p.label]
+
+    def test_union_gets_a_value_no_listed_type_allows(self):
+        for types in (["string", "integer"], ["integer", "string"], ["string", "number", "boolean"]):
+            [value] = self.wrong_values(types)
+            self.assertFalse(_type_ok(value, {"type": types}), msg=(types, value))
+
+    def test_union_of_every_type_is_skipped(self):
+        every = ["string", "integer", "number", "boolean", "array", "object"]
+        self.assertEqual(self.wrong_values(every), [])
 
 
 class TemplateTests(unittest.TestCase):
