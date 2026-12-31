@@ -2,6 +2,7 @@
 
 import itertools
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -191,6 +192,19 @@ class OldCodeTests(unittest.TestCase):
     def test_a_test_that_passes_without_the_fix_is_refused(self):
         got = self.problems({"code.py": "x = 2\n", "tests/test_b.py": self.checks("code.x")})
         self.assertIn("also pass on the old code", got[0])
+
+
+class StableCopyTests(unittest.TestCase):
+    def test_the_copy_in_git_finds_the_repo_and_survives_a_checkout_without_night(self):
+        root = os.path.realpath(tempfile.mkdtemp())
+        with mock.patch.object(N, "ROOT", root), mock.patch("builtins.print"):
+            N.git("init", "-q")
+            with mock.patch.object(N, "git", side_effect=lambda *a: open(
+                    os.path.join(N.HERE, a[1].split("/")[-1]), encoding="utf-8").read()):
+                agent(FakeGitHub(), "a").install()
+        out = subprocess.run([sys.executable, "-c", "import night; print(night.ROOT); night.load_config()"],
+                             cwd=os.path.join(root, ".git", "night"), capture_output=True, text=True)
+        self.assertEqual(out.stdout.strip(), root, out.stderr)
 
 
 class OutsideTests(unittest.TestCase):

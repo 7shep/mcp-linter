@@ -8,6 +8,8 @@ The rest of this file is for **night-shift agents**: unattended Claude sessions 
 
 `python .night/night.py` does the claiming, checking and posting. Use it for every GitHub action. Do not comment, label, push, open or merge anything by hand.
 
+Start with `.night/night.py`. The first `next` prints the full path of a copy inside `.git/`. Use that copy from then on, because switching branches can remove or replace the original.
+
 1. `night.py next` gives you one task: a review, an outside review, a triage, a build, or a scouting area. It has already claimed it for you.
 2. Do the task (below).
 3. Run `next` again until it says to end the session. Then end it.

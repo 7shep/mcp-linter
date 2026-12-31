@@ -28,7 +28,11 @@ import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# `next` keeps a copy in .git/night, because switching branches would swap or remove this file.
+STABLE = os.path.join(".git", "night")
 ROOT = os.path.dirname(HERE)
+if os.path.basename(ROOT) == ".git":
+    ROOT = os.path.dirname(ROOT)
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"  # a cached old version must never stand in for the new code
 BUG, FIXED = 42, 0  # exit codes a repro script must use
 READY, REVIEW, HUMAN = "night:ready", "night:review", "night:needs-human"
@@ -392,6 +396,15 @@ class Night:
 
     # --- commands ---
 
+    def install(self) -> None:
+        """Copy the newest rules from nightly to where no checkout can touch them."""
+        os.makedirs(os.path.join(ROOT, STABLE), exist_ok=True)
+        for name in ("night.py", "config.json"):
+            text = git("show", f"{self.nightly}:.night/{name}")
+            with open(os.path.join(ROOT, STABLE, name), "w", encoding="utf-8") as fh:
+                fh.write(text + "\n")
+        print(f"(In every message, 'night.py' means: {sys.executable} {os.path.join(ROOT, STABLE, 'night.py')})")
+
     def next(self, outside_only: bool = False) -> None:
         self.show_alerts()
         if self.state.get("issue"):
@@ -400,6 +413,7 @@ class Night:
         if self.state.get("done", 0) >= self.cfg["max_tasks_per_run"]:
             raise Stop("This run has done its share. End the session now.")
         git("fetch", "-q", "--prune", "origin")
+        self.install()
         skip = set(self.state.get("skip", []))
         if outside_only:
             if not self.next_outside(skip):
@@ -645,11 +659,11 @@ class Night:
             raise Stop("The pull request changed while you claimed it. Run: night.py next")
         self.state.update(kind="outside", for_issue=issue_n, pr_head=sha, base=git("rev-parse", base))
         self.save()
-        git("checkout", "-q", "--detach", base)
+        git("checkout", "-q", "--detach", self.nightly)
         files = git("diff", "--name-only", "--no-renames", f"{base}...{sha}").splitlines()
         print(f"OUTSIDE REVIEW #{n} by {pr['user']['login']}, a stranger. Follow 'Outside pull requests' "
-              f"in CONTRIBUTING.md.\nYou have the OLD code checked out. Read theirs with: "
-              f"git diff {base}...{sha}\nNEVER check out, install, import or run their code here.\n"
+              f"in CONTRIBUTING.md.\nRead their change with: git diff {base}...{sha}\n"
+              f"Read the old code with: git show {base}:FILE\nNEVER check out, install, import or run their code here.\n"
               f"Files: {', '.join(files)}")
         if self.fenced(files):
             print(f"It changes protected files ({', '.join(self.fenced(files))}), so it cannot get an ok.")
@@ -996,7 +1010,7 @@ class Night:
                 "sees new alerts between steps.\n\n**Close this issue to stop the night shift.** "
                 "Reopen it to allow it again. Comments from accounts outside "
                 "`.night/config.json` are ignored."})
-        path = os.path.join(HERE, "config.json")
+        path = os.path.join(ROOT, ".night", "config.json")
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
         text = re.sub(r'"alerts_issue": \d+', f'"alerts_issue": {issue["number"]}', text)
