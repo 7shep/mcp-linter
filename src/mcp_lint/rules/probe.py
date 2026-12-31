@@ -117,11 +117,13 @@ _ERROR_PREFIX = re.compile(
     r"^\s*(\[(error|err)\]|(error|err|exception|failed|failure)\b)[\s:!-]", re.IGNORECASE
 )
 # A title such as "Error handling guide" over a body: a document, not a message.
-# Error messages carry punctuation, a code, or a word like "to" after the first.
+# Only a title ending in a word for a kind of document is exempt, since a real
+# message can look like any other title ("Error processing request").
 _TITLE = re.compile(
-    r"\s*(error|err|exception|failed|failure)s?[ \t]+"
-    r"(?!(?:to|executing|while|when|during|in|occurred)\b)"
-    r"[a-z]+(?:[ \t-]+[a-z]+){0,6}[ \t]*\r?\n[ \t]*\r?\n\s*\S",
+    r"\s*(error|err|exception|failed|failure)s?[ \t]+(?:[a-z]+[ \t-]+){0,6}"
+    r"(guides?|handbook|tutorial|reference|overview|documentation|docs|hierarchy|"
+    r"patterns|practices|strategies|conventions|cheat[ \t-]?sheet)"
+    r"[ \t]*\r?\n[ \t]*\r?\n\s*\S",
     re.IGNORECASE,
 )
 # Words that tell the agent what valid input looks like or what to do next.

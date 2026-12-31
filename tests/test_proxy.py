@@ -154,7 +154,8 @@ class FixResultTests(unittest.TestCase):
             self.assertFalse(rep.error_flagged)
         for message in ("Error: no such file\n\nCheck the path.",
                         "Error executing tool search", "Failed to connect\n\nRetry later.",
-                        "Error reading file /x\n\nPermission denied", "Error 404\n\nNot found"):
+                        "Error reading file /x\n\nPermission denied", "Error 404\n\nNot found",
+                        "Error processing request\n\nDatabase connection timed out."):
             fixed, _ = fix_result(result(message), FixOptions())
             self.assertTrue(fixed.is_error, message)
 
