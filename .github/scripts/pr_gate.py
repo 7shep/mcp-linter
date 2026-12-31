@@ -14,6 +14,8 @@ import sys
 
 MARK = "<!-- pr-gate -->"
 INSIDERS = {"OWNER", "MEMBER", "COLLABORATOR"}
+CONFIG = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                      ".night", "config.json")
 _FIXES = re.compile(r"\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?):?\s+#(\d+)\b", re.I)
 
 
@@ -31,13 +33,19 @@ def section(text: str, title: str) -> str:
     return m.group(1).strip() if m else ""
 
 
+def test_output_regex() -> str:
+    """What the end of a real test run looks like in this project."""
+    with open(CONFIG, encoding="utf-8") as fh:
+        return json.load(fh)["test_output_regex"]
+
+
 def missing_proof(body: str | None) -> list[str]:
     text, missing = visible(body), []
     shown = section(text, "Before and after")
     if len(shown) < 40 and not re.search(r"!\[[^\]]*\]\(\S+\)|<img\s", shown):
         missing.append("**Before and after**: what you ran and what it printed, or a screenshot.")
-    if not re.search(r"\bRan [1-9]\d* tests? in \d", section(text, "Test output")):
-        missing.append("**Test output**: the end of the full test run, including the `Ran ... tests in ...` line.")
+    if not re.search(test_output_regex(), section(text, "Test output"), re.M):
+        missing.append("**Test output**: the end of the full test run, including the line that says how many tests ran.")
     if not re.search(r"^\s*[-*] \[x\]", section(text, "Confirmation"), re.M | re.I):
         missing.append("**Confirmation**: tick the box once it is true.")
     return missing

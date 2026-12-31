@@ -28,7 +28,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          sparse-checkout: .github/scripts
+          sparse-checkout: |
+            .github/scripts
+            .night
       - name: Check every open pull request
         env:
           GH_TOKEN: ${{ github.token }}

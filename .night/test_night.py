@@ -12,7 +12,8 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import night as N  # noqa: E402
 
-CFG = {**N.load_config(), "trusted": ["owner"]}
+CFG = {**N.load_config(), "trusted": ["owner"], "repro_must_mention": "your_project",
+       "review_bots": ["chatgpt-codex-connector[bot]"]}
 
 
 class FakeGitHub:
@@ -349,7 +350,7 @@ class QueueTests(unittest.TestCase):
         path = os.path.join(tempfile.mkdtemp(), "r.py")
         for code, ok in (("pass", False), ("import sys; sys.exit(42)", True)):
             with open(path, "w") as fh:
-                fh.write("# mcp_lint\n" + code)
+                fh.write("# your_project\n" + code)
             with mock.patch.object(N, "checked_out"):
                 if ok:
                     a.prove(path)
@@ -412,7 +413,7 @@ class FindingTests(unittest.TestCase):
     def settle(self, code):
         path = os.path.join(tempfile.mkdtemp(), "r.py")
         with open(path, "w") as fh:
-            fh.write("# mcp_lint\n" + code)
+            fh.write("# your_project\n" + code)
         self.a.finding(1, path, "why")
 
     def test_the_script_decides_and_a_real_one_must_be_fixed(self):
