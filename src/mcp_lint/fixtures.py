@@ -170,7 +170,22 @@ def _wrong_value(spec: dict[str, Any]) -> Any:
     """A value of the wrong JSON type for this parameter, or None if unknown."""
     kind = spec.get("type")
     if isinstance(kind, list):
-        kind = next((k for k in kind if k != "null"), None)
+        allowed = set(kind)
+        if "integer" in allowed or "number" in allowed:
+            allowed.add("number")
+        if "number" in allowed:
+            allowed.add("integer")
+        for candidate_type, value in (
+            ("string", "not-a-number"),
+            ("integer", 12345),
+            ("boolean", True),
+            ("array", []),
+            ("object", {}),
+            ("null", None),
+        ):
+            if candidate_type not in allowed:
+                return value
+        return None
     return {
         "string": 12345,
         "integer": "not-a-number",
