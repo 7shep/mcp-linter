@@ -126,6 +126,16 @@ class TemplateTests(unittest.TestCase):
                 })
                 self.assertEqual(template([tool])["probes"][0]["args"], {"count": 1})
 
+    def test_placeholder_tries_a_later_branch_when_the_first_does_not_fit(self):
+        for first in ({"type": "integer", "minimum": 5}, {"type": "integer", "exclusiveMinimum": 1},
+                      {"type": "array", "minItems": 1}):
+            with self.subTest(first=first):
+                tool = ToolDef("get", input_schema={
+                    "type": "object", "properties": {"count": {"anyOf": [first, {"type": "string"}]}},
+                    "required": ["count"],
+                })
+                self.assertEqual(template([tool])["probes"][0]["args"], {"count": "TODO"})
+
     def test_template_round_trips_through_loader(self):
         path = write_tmp(template([SEARCH]))
         try:
