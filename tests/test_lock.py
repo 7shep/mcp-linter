@@ -573,6 +573,30 @@ class SurveyTests(unittest.TestCase):
                 self.assertEqual(diff_lock(read_lock(lock_path), server, tools), [], name)
 
 
+class DemoLockFixtureTests(unittest.TestCase):
+    def test_demo_lock_holds_no_generated_titles(self):
+        # mcp 2.3 generates schema titles and 2.4 doesn't, so the fixtures must list none.
+        def titled(node):
+            if isinstance(node, dict):
+                return isinstance(node.get("title"), str) or any(map(titled, node.values()))
+            return False
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "demo.lock")
+            result = subprocess.run(
+                [sys.executable, "-m", "mcp_lint", "lock", "--lock", path,
+                 "--", sys.executable, DEMO_SERVER],
+                capture_output=True, text=True, timeout=120)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with open(path, encoding="utf-8") as fh:
+                tools = json.load(fh)["tools"]
+        for name, entry in tools.items():
+            with self.subTest(tool=name):
+                definition = entry["definition"]
+                self.assertFalse(titled(definition["inputSchema"])
+                                 or titled(definition["outputSchema"]))
+
+
 class LockCliTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
