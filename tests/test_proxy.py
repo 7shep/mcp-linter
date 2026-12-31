@@ -94,9 +94,10 @@ class RewriteToolTests(unittest.TestCase):
         self.assertNotIn("offset", original.input_schema["properties"])
 
     def test_uses_prefixed_names_when_taken(self):
-        t = rewrite_tool(tool(props={"offset": {"type": "integer"}}), FixOptions())
+        original = tool(props={"offset": {"type": "integer"}})
+        t = rewrite_tool(original, FixOptions())
         self.assertIn("page_offset", t.input_schema["properties"])
-        self.assertEqual(paging_param_names(t.input_schema), ("page_offset", "page_limit"))
+        self.assertEqual(paging_param_names(original.input_schema), ("page_offset", "page_limit"))
 
     def test_description_replaced_only_when_listed(self):
         opts = FixOptions(paging=False, descriptions={"read": "A much better description."})
