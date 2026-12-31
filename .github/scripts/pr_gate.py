@@ -1,6 +1,6 @@
 """Check a pull request against CONTRIBUTING.md: assigned issue first, then proof it was run.
 
-Runs from the default branch in pr-gate.yml. It only reads the pull request's text through
+Runs on a timer from the default branch in pr-gate.yml, over every open pull request. It only reads the pull request's text through
 the API and never checks out its code. Standard library plus the `gh` command.
 """
 
@@ -91,7 +91,7 @@ def main(n: int) -> int:
     if missing:
         say(n, "Thanks. Before this can be reviewed, please add to the description:\n\n"
                + "\n".join(f"- {m}" for m in missing)
-               + f"\n\nEdit the description and this check runs again. See {guide}.")
+               + f"\n\nEdit the description, and it is checked again within about 15 minutes. See {guide}.")
         print("::error::The description is missing proof that this was run.")
         return 1
     if any(c["body"].startswith(MARK) for c in api("GET", f"issues/{n}/comments?per_page=100")):
@@ -100,5 +100,18 @@ def main(n: int) -> int:
     return 0
 
 
+def sweep() -> int:
+    """Check every open pull request. One that can't be checked doesn't stop the rest."""
+    broken = 0
+    for pr in api("GET", "pulls?state=open&per_page=100"):
+        print(f"#{pr['number']}")
+        try:
+            main(pr["number"])
+        except RuntimeError as exc:
+            print(f"::error::{exc}")
+            broken = 1
+    return broken
+
+
 if __name__ == "__main__":
-    sys.exit(main(int(sys.argv[1])))
+    sys.exit(main(int(sys.argv[1])) if len(sys.argv) > 1 else sweep())

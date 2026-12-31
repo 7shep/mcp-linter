@@ -85,6 +85,13 @@ class PrGateTests(unittest.TestCase):
         self.assertEqual(self.run_gate(body=GOOD.replace("[x]", "[ ]"), comments=[old]), 1)
         self.assertEqual([w[:2] for w in self.writes], [("PATCH", "issues/comments/3")])
 
+    def test_a_sweep_checks_every_pull_request_even_if_one_breaks(self):
+        with mock.patch.object(gate, "api", return_value=[{"number": 1}, {"number": 2}]), \
+                mock.patch.object(gate, "main", side_effect=[RuntimeError("x"), 1]) as main, \
+                mock.patch("builtins.print"):
+            self.assertEqual(gate.sweep(), 1)
+        self.assertEqual([c.args[0] for c in main.call_args_list], [1, 2])
+
 
 if __name__ == "__main__":
     unittest.main()

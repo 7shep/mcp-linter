@@ -1,6 +1,6 @@
 # Contributing
 
-Bug reports and fixes are welcome. Two rules apply to every pull request, and a GitHub Action checks both.
+Bug reports and fixes are welcome. Two rules apply to every pull request, and a GitHub Action checks both every 15 minutes or so.
 
 ## 1. Get assigned first
 
