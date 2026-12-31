@@ -11,6 +11,8 @@
   "max_tasks_per_run": 2,
   "max_new_issues_per_run": 3,
   "max_new_issues_per_night": 15,
+  "max_outside_reviews_per_night": 8,
+  "max_reviews_per_outside_pr": 2,
   "test_command": ["{python}", "-m", "unittest", "discover", "-s", "tests", "-p", "{part}"],
   "test_parts": "tests/test_*.py",
   "test_jobs": 4,
@@ -18,7 +20,7 @@
   "test_paths": ["tests/"],
   "repro_must_mention": "mcp_lint",
   "protected_paths": [
-    ".night/", ".github/", "CONTRIBUTING.md", "CLAUDE.md", "RESULTS.md",
+    ".night/", ".github/", ".claude/", ".mcp.json", "CONTRIBUTING.md", "CLAUDE.md", "RESULTS.md",
     "benchmark/", "eval/", "survey/", "src/mcp_lint/trifecta.py"
   ],
   "scout_areas": [

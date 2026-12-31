@@ -131,5 +131,117 @@ class TryTests(unittest.TestCase):
         self.assertEqual(a.hold(), 42)  # editing the claim comment keeps its ID
 
 
+RED = "import unittest\nclass T(unittest.TestCase):\n    def test_a(self): self.assertTrue({})\n"
+
+
+class CheckTestTests(unittest.TestCase):
+    def test_must_really_fail_on_old_code_and_really_pass_on_new(self):
+        self.assertTrue(N.run_check_test(RED.format("False"), want_fail=True)[0])
+        self.assertFalse(N.run_check_test(RED.format("True"), want_fail=True)[0])
+        self.assertTrue(N.run_check_test(RED.format("True"), want_fail=False)[0])
+        self.assertFalse(N.run_check_test(RED.format("False"), want_fail=False)[0])
+
+    def test_a_broken_import_or_an_empty_file_is_not_a_failing_test(self):
+        for code in ("import no_such_module_x", "x = 1"):
+            for want_fail in (True, False):
+                self.assertFalse(N.run_check_test(code, want_fail)[0], code)
+
+
+class OldCodeTests(unittest.TestCase):
+    """A branch's tests have to fail once its code change is taken away."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        patch = mock.patch.object(N, "ROOT", self.dir)
+        patch.start()
+        self.addCleanup(patch.stop)
+        N.git("init", "-q", "-b", "nightly")
+        N.git("config", "user.name", "t")
+        N.git("config", "user.email", "t@localhost")
+        self.commit({".gitignore": "__pycache__/\n", "code.py": "x = 1\n", "tests/test_a.py": self.checks("code.x > 0")})
+        N.git("branch", "base")
+
+    def checks(self, what):
+        return ("import os, sys, unittest\nsys.path.insert(0, os.getcwd())\nimport code_ as code\n"
+                f"class T(unittest.TestCase):\n    def test_a(self): self.assertTrue({what})\n")
+
+    def commit(self, files):
+        for name, text in files.items():
+            path = os.path.join(self.dir, name.replace("code.py", "code_.py"))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as fh:
+                fh.write(text)
+        N.git("add", ".")
+        N.git("commit", "-q", "-m", "c")
+        return N.git("rev-parse", "HEAD")
+
+    def problems(self, files):
+        head = self.commit(files)
+        a = agent(FakeGitHub(), "a")
+        a.nightly = "base"
+        got = a.verify(head, None)
+        self.assertEqual(N.git("rev-parse", "HEAD"), head)
+        self.assertEqual(N.git("status", "--porcelain", "--", "code_.py", "new.py", "tests/*.py"), "")
+        return got
+
+    def test_a_test_that_needs_the_fix_passes(self):
+        self.assertEqual(self.problems({"code.py": "x = 2\n", "new.py": "", "tests/test_b.py":
+                                        self.checks("code.x == 2")}), [])
+
+    def test_a_test_that_passes_without_the_fix_is_refused(self):
+        got = self.problems({"code.py": "x = 2\n", "tests/test_b.py": self.checks("code.x")})
+        self.assertIn("also pass on the old code", got[0])
+
+
+class OutsideTests(unittest.TestCase):
+    def setUp(self):
+        self.gh = FakeGitHub()
+        self.pr = {"number": 7, "draft": False, "state": "open", "title": "t", "body": "Fixes #5",
+                   "user": {"login": "stranger"}, "base": {"ref": "main"}, "head": {"sha": "s1"}}
+        self.gh.pages = lambda path: [self.pr]
+        self.gh.call = lambda *a: self.pr
+
+    def pick(self, name="a", begun=()):
+        a = agent(self.gh, name)
+        a.alert_events, a.start_outside = list(begun), mock.Mock()
+        return a, a.next_outside(set())
+
+    def test_one_agent_reviews_a_strangers_pr(self):
+        self.assertTrue(self.pick("a")[1])
+        b, got = self.pick("b")
+        self.assertFalse(got)
+        self.assertEqual(b.covered, {5})  # nobody also builds the issue it fixes
+
+    def test_reviewed_once_per_commit(self):
+        a, _ = self.pick("a")
+        a.post(7, "verdict", "", sha="s1", ok=False)
+        a.post(7, "done", "")
+        b, got = self.pick("b")
+        self.assertFalse(got)
+        self.assertEqual(b.covered, set())  # a rejected one does not block the issue
+        self.pr["head"] = {"sha": "s2"}
+        self.assertTrue(self.pick("c")[1])
+
+    def test_a_stranger_cannot_forge_a_verdict(self):
+        self.gh.comment(7, N.event_body({"event": "verdict", "sha": "s1", "ok": True, "run": "x"}, ""), "stranger")
+        self.assertTrue(self.pick()[1])
+
+    def test_the_owners_prs_are_left_alone_and_limits_hold(self):
+        many = [{"event": "outside", "night": "2026-12-31", "pr": 100 + i} for i in range(8)]
+        self.assertFalse(self.pick(begun=many)[1])
+        self.pr["user"] = {"login": "owner"}
+        self.assertFalse(self.pick()[1])
+
+    def test_no_ok_without_a_passing_check(self):
+        a, _ = self.pick()
+        a.state.update(kind="outside", pr_head="s1", base="b")
+        a.show_alerts = lambda: None
+        with mock.patch.object(N, "git", return_value="src/x.py"), self.assertRaisesRegex(N.Stop, "proof"):
+            a.verdict(True, "fine")
+        a.state["check_ok"] = True
+        with mock.patch.object(N, "git", return_value=".github/x.yml"), self.assertRaisesRegex(N.Stop, "protected"):
+            a.verdict(True, "fine")
+
+
 if __name__ == "__main__":
     unittest.main()
