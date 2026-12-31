@@ -341,6 +341,31 @@ class OpenRiskyInputTests(unittest.TestCase):
             with self.subTest(spec=spec):
                 self.assertEqual(len(self.s10("command", spec)), 1)
 
+    def test_local_references_are_followed(self):
+        defs = {"Str": {"type": "string"}, "Enum": {"type": "string", "enum": ["a"]},
+                "Alias": {"$ref": "#/$defs/Str"}, "a/b": {"type": "string"},
+                "Loop": {"$ref": "#/$defs/Loop"},
+                "Self": {"anyOf": [{"$ref": "#/$defs/Self"}, {"$ref": "#/$defs/Self"}]}}
+        for i in range(2000):
+            defs[f"N{i}"] = {"anyOf": [{"$ref": f"#/$defs/N{i + 1}"}] * 2}
+
+        def count(spec):
+            schema = {"type": "object", "$defs": defs, "properties": {"command": spec}}
+            return len(s10_open_risky_input([tool(schema=schema)]))
+
+        def ref(name):
+            return {"$ref": "#/$defs/" + name}
+
+        for spec in (ref("Str"), ref("Alias"), ref("a~1b"), {"allOf": [ref("Str")]},
+                     {"anyOf": [ref("Str"), {"type": "null"}]},
+                     {"anyOf": [{**ref("Str"), "enum": ["a"]}, ref("Str")]}):
+            with self.subTest(spec=spec):
+                self.assertEqual(count(spec), 1)
+        for spec in (ref("Enum"), {"type": "string", "allOf": [ref("Enum")]}, ref("Missing"),
+                     ref("Loop"), ref("Self"), ref("N0"), {"$ref": "https://example.com/s"}):
+            with self.subTest(spec=spec):
+                self.assertEqual(count(spec), 0)
+
     def test_nested_parameters_are_left_alone(self):
         spec = {"type": "object", "properties": {"command": {"type": "string"}}}
         self.assertEqual(self.s10("options", spec), [])

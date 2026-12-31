@@ -262,20 +262,51 @@ RISKY_WORDS = {
     "path": Severity.INFO, "url": Severity.INFO, "uri": Severity.INFO,
 }
 STRING_LIMITS = ("enum", "const", "pattern")
+MAX_REFS = 100  # references followed per parameter
 
 
-def _takes_open_string(spec: dict, limits: tuple[str, ...]) -> bool:
+def _ref_target(root: dict, ref: str) -> dict | None:
+    """The schema a local '#/...' reference points to, or None."""
+    if not ref.startswith("#/"):
+        return None
+    node = root
+    for part in ref[2:].split("/"):
+        part = part.replace("~1", "/").replace("~0", "~")
+        if not isinstance(node, dict):
+            return None
+        node = node.get(part)
+    return node if isinstance(node, dict) else None
+
+
+def _takes_open_string(spec: dict, limits: tuple[str, ...], root: dict,
+                       budget: list[int], path: frozenset[str] = frozenset()) -> bool:
     """True if the schema declares a string and leaves at least one way of passing any string."""
-    every = spec.get("allOf")
-    every = [b for b in every if isinstance(b, dict)] if isinstance(every, list) else []
-    if any(key in part for part in (spec, *every) for key in limits):
+    # spec, plus everything its allOf and local $ref pull in: all of these apply at once.
+    parts = [spec]
+    for part in parts:  # grows while we walk it
+        every = part.get("allOf")
+        if isinstance(every, list):
+            parts.extend(b for b in every if isinstance(b, dict))
+        ref = part.get("$ref")
+        # path stops cycles; budget stops a server's fan-out of references taking forever.
+        if isinstance(ref, str) and ref not in path and budget[0] > 0:
+            budget[0] -= 1
+            path = path | {ref}
+            target = _ref_target(root, ref)
+            if target is not None:
+                parts.append(target)
+    if any(key in part for part in parts for key in limits):
         return False
-    options = spec.get("anyOf") or spec.get("oneOf")
+    merged: dict = {}
+    for part in reversed(parts):  # the outer schema wins
+        merged.update(part)
+    options = merged.get("anyOf") or merged.get("oneOf")
     if isinstance(options, list):
         # A branch applies on top of the parameter's own keywords (Optional[str] is a union).
-        parent = {k: v for k, v in spec.items() if k not in ("anyOf", "oneOf")}
-        return any(_takes_open_string({**parent, **b}, limits) for b in options if isinstance(b, dict))
-    kind = spec.get("type")
+        parent = {k: v for k, v in merged.items() if k not in ("anyOf", "oneOf", "allOf", "$ref")}
+        return any(_takes_open_string({**parent, **b}, limits, root, budget, path)
+                   for b in options if isinstance(b, dict))
+    kind = merged.get("type")
     return "string" in (kind if isinstance(kind, list) else [kind])
 
 
@@ -289,7 +320,7 @@ def s10_open_risky_input(tools: list[ToolDef]) -> list[Finding]:
                 continue
             word = words[-1]
             limits = STRING_LIMITS + (("format",) if word in ("url", "uri") else ())
-            if not _takes_open_string(spec, limits):
+            if not _takes_open_string(spec, limits, tool.input_schema, [MAX_REFS]):
                 continue
             findings.append(Finding(
                 rule="S10",
