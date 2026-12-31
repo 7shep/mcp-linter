@@ -120,8 +120,12 @@ class WrongTypeProbeTests(unittest.TestCase):
             [value] = self.wrong_values(types)
             self.assertFalse(_type_ok(value, {"type": types}), msg=(types, value))
 
-    def test_union_of_every_type_is_skipped(self):
+    def test_union_of_every_type_but_null_gets_null(self):
         every = ["string", "integer", "number", "boolean", "array", "object"]
+        self.assertEqual(self.wrong_values(every), [None])
+
+    def test_union_of_every_type_is_skipped(self):
+        every = ["string", "integer", "number", "boolean", "array", "object", "null"]
         self.assertEqual(self.wrong_values(every), [])
 
 
