@@ -52,6 +52,10 @@ class Stop(Exception):
     """A rule was broken or there is nothing to do. The message tells the agent what next."""
 
 
+class Found(Exception):
+    """peek found something to claim."""
+
+
 def load_config() -> dict:
     with open(os.path.join(HERE, "config.json"), encoding="utf-8") as fh:
         return json.load(fh)
@@ -406,13 +410,34 @@ class Night:
                 fh.write(text + "\n")
         print(f"(In every message, 'night.py' means: {sys.executable} {os.path.join(ROOT, STABLE, 'night.py')})")
 
-    def next(self, outside_only: bool = False) -> None:
+    def tasks_tonight(self) -> int:
+        """Claims that were won since the night began, across the whole repo."""
+        recent = events(self.gh.pages(f"issues/comments?since={self.night_start}"), self.cfg["trusted"])
+        return sum(e["event"] == "claim" and e.get("night") == self.night for e in recent)
+
+    def peek(self) -> None:
+        """Would a fresh run get a task? Claims nothing, so idle runs can end after one command."""
+        def claim(n: int, what: str) -> bool:
+            if live_claims(self.events(n), self.night):
+                return False
+            raise Found(f"#{n}")
+        self.claim = claim
+        try:
+            self.next()
+        except Found as found:
+            print(f"WORK WAITING ({found}). Carry on with your instructions.")
+
+    def next(self, outside_only: bool = False, scout: bool = False) -> None:
         self.show_alerts()
+        if scout:
+            self.state["scout"] = True  # remembered, so later plain `next` calls keep it
         if self.state.get("issue"):
             raise Stop(f"You already hold #{self.state['issue']}. Finish it, or hand it off.")
         need_clean()
         if self.state.get("done", 0) >= self.cfg["max_tasks_per_run"]:
             raise Stop("This run has done its share. End the session now.")
+        if self.tasks_tonight() >= self.cfg["max_tasks_per_night"]:
+            raise Stop("NOTHING TO DO: tonight's task limit is reached. End the session now.")
         git("fetch", "-q", "--prune", "origin")
         self.install()
         skip = set(self.state.get("skip", []))
@@ -450,10 +475,10 @@ class Night:
         if self.next_outside(skip) or self.next_triage(skip):
             return
 
-        queue = [i for i in self.gh.pages(f"issues?state=open&labels={READY}&sort=created&direction=asc")
-                 if "pull_request" not in i and i["user"]["login"] in self.cfg["trusted"]
-                 and not i["assignees"]  # a person is on it
-                 and i["number"] not in skip | self.covered]
+        waiting = [i for i in self.gh.pages(f"issues?state=open&labels={READY}&sort=created&direction=asc")
+                   if "pull_request" not in i and i["user"]["login"] in self.cfg["trusted"]
+                   and not i["assignees"]]  # with an assignee, a person is on it
+        queue = [i for i in waiting if i["number"] not in skip | self.covered]
         queue.sort(key=lambda i: "priority:high" not in {l["name"] for l in i["labels"]})
         for issue in queue:
             n = issue["number"]
@@ -475,7 +500,11 @@ class Night:
                   f"You get {self.cfg['max_tries']} tries.")
             self.print_issue(n)
             return
-        self.scout()
+        # New issues are only looked for by the scheduled scouts, once per run, on an empty queue.
+        if self.state.get("scout") and not self.state.get("scouted") and not waiting:
+            self.scout()
+        else:
+            print("NOTHING TO DO: nothing is left that you can claim. End the session now.")
 
     # --- findings from review bots (Codex) ---
     # A bot's comment is a claim, not a fact. A script decides: 42 means real, 0 means it is not.
@@ -815,8 +844,9 @@ class Night:
         self.post(self.alerts_number, "scout", f"**{self.run}** found an empty queue and is scouting `{area}`.",
                   area=area)
         self.state["done"] = self.state.get("done", 0) + 1
+        self.state["scouted"] = True
         self.save()
-        print(f"SCOUT. Nothing to claim. Look for real bugs in: {area}\n"
+        print(f"SCOUT. The queue is empty. Look for real bugs in: {area}\n"
               "Prove each one with a script, then: night.py file-issue (see CONTRIBUTING.md, 'Scouting').\n"
               "Finding nothing is a good result. If you cannot reproduce it, it is not an issue.")
 
@@ -1042,9 +1072,11 @@ class Night:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="night.py", description="Night shift: read CONTRIBUTING.md first.")
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("status", "bootstrap"):
+    for name in ("status", "bootstrap", "peek"):
         sub.add_parser(name)
-    sub.add_parser("next").add_argument("--outside", action="store_true", help="only pull requests from strangers")
+    x = sub.add_parser("next")
+    x.add_argument("--outside", action="store_true", help="only pull requests from strangers")
+    x.add_argument("--scout", action="store_true", help="look for new issues if the queue is empty")
     sub.add_parser("fix-pr").add_argument("--note", required=True)
     b = sub.add_parser("finding")
     b.add_argument("id", type=int)
@@ -1071,7 +1103,7 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     try:
         night = Night(load_config())
-        {"next": lambda: night.next(a.outside), "fix-pr": lambda: night.fix_pr(a.note),
+        {"next": lambda: night.next(a.outside, a.scout), "peek": night.peek, "fix-pr": lambda: night.fix_pr(a.note),
          "finding": lambda: night.finding(a.id, a.repro, a.why), "check-pr": lambda: night.check_pr(a.test),
          "verdict": lambda: night.verdict(a.ok, a.why), "status": night.status, "bootstrap": night.bootstrap,
          "try": lambda: night.attempt(a.note), "submit": lambda: night.submit(a.summary),

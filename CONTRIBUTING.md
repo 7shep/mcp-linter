@@ -92,7 +92,7 @@ You only see one if its author was assigned the issue. Assume good intentions, b
 
 #### Scouting
 
-You only scout when nothing can be claimed. Stay in the area you were given.
+New issues are only looked for at set times, by a session started with `next --scout`, and only if the queue is empty. Every other session ends when nothing is left to claim. If you are given an area, stay in it.
 
 ### If it does not reproduce, it is not an issue
 

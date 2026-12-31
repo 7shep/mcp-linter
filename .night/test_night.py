@@ -272,6 +272,71 @@ class OutsideTests(unittest.TestCase):
             a.verdict(True, "fine")
 
 
+class QueueTests(unittest.TestCase):
+    """Work while there is work. Scout only when asked to, and only on an empty queue."""
+
+    def setUp(self):
+        self.gh, self.issues, self.claims = FakeGitHub(), [], 0
+        self.gh.pages = self.pages
+        self.gh.call = lambda m, path, *a: [] if path.startswith("pulls") else self.issues[0]
+        self.out = []
+        for p in (mock.patch.object(N, "git", return_value=""), mock.patch.object(N, "need_clean"),
+                  mock.patch("builtins.print", lambda *a, **k: self.out.append(" ".join(map(str, a))))):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def pages(self, path):
+        if path.startswith("issues/comments"):
+            return [{"id": i, "user": {"login": "owner"}, "body": N.event_body(
+                {"event": "claim", "run": "x", "night": "2026-12-31"}, "")} for i in range(self.claims)]
+        return self.issues if path.startswith("issues?") else []
+
+    def add_issue(self):
+        self.issues.append({"number": 5, "title": "t", "body": "", "state": "open", "assignees": [],
+                            "user": {"login": "owner"}, "labels": [{"name": N.READY}]})
+
+    def worker(self, name="a"):
+        a = agent(self.gh, name)
+        a.alerts_number, a.alert_events, a.show_alerts, a.install = 16, [], lambda: None, lambda: None
+        a.confirm = lambda issue: True
+        return a
+
+    def said(self, text):
+        return any(text in line for line in self.out)
+
+    def test_a_worker_ends_on_an_empty_queue_and_a_scout_scouts_once(self):
+        self.worker().next()
+        self.assertTrue(self.said("NOTHING TO DO"))
+        self.assertFalse(self.said("SCOUT"))
+        scout = self.worker("s")
+        scout.next(scout=True)
+        self.assertTrue(self.said("SCOUT"))
+        self.out.clear()
+        scout.next()
+        self.assertTrue(self.said("NOTHING TO DO"))
+
+    def test_a_scout_works_first_and_never_scouts_while_an_issue_waits(self):
+        self.add_issue()
+        self.worker("a").next(scout=True)
+        self.assertTrue(self.said("BUILD #5"))
+        self.worker("b").next(scout=True)  # claimed by a, so still in the queue
+        self.assertFalse(self.said("SCOUT"))
+
+    def test_peek_claims_nothing(self):
+        self.worker().peek()
+        self.assertTrue(self.said("NOTHING TO DO"))
+        self.add_issue()
+        self.worker().peek()
+        self.assertTrue(self.said("WORK WAITING (#5)"))
+        self.assertEqual(self.gh.comments(5), [])
+
+    def test_the_nightly_limit_stops_new_tasks(self):
+        self.add_issue()
+        self.claims = CFG["max_tasks_per_night"]
+        with self.assertRaisesRegex(N.Stop, "limit is reached"):
+            self.worker().next()
+
+
 class FindingTests(unittest.TestCase):
     BOT = "chatgpt-codex-connector[bot]"
 
