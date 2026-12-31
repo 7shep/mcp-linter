@@ -150,6 +150,15 @@ class TemplateTests(unittest.TestCase):
         self.assertNotIn("_warning", s)
         self.assertIn("_warning", w)
 
+    def test_placeholder_fits_an_anyof_or_oneof_branch(self):
+        branches = [{"type": "null"}, {"type": "integer"}]
+        for key in ("anyOf", "oneOf"):
+            with self.subTest(key):
+                tool = ToolDef("get", input_schema={
+                    "type": "object", "properties": {"count": {key: branches}}, "required": ["count"],
+                })
+                self.assertEqual(template([tool])["probes"][0]["args"], {"count": 1})
+
     def test_template_round_trips_through_loader(self):
         path = write_tmp(template([SEARCH]))
         try:
