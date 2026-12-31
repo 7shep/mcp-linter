@@ -114,7 +114,9 @@ _OPAQUE = re.compile(
 )
 # A "successful" result whose text is really an error message.
 _ERROR_PREFIX = re.compile(
-    r"^\s*(\[(error|err)\]|(error|err|exception|failed|failure)\b)[\s:!-]", re.IGNORECASE
+    r"^\s*(\[(error|err)\]|(error|err|exception|failed|failure)\b\s*[:!-]"
+    r"|failed\s+to\b|error\s+executing\b)",
+    re.IGNORECASE,
 )
 # Words that tell the agent what valid input looks like or what to do next.
 _GUIDANCE = re.compile(
