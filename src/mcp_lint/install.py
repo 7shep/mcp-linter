@@ -122,7 +122,7 @@ _DOCKER_VALUE = frozenset("""
     --expose --shm-size --pid --ipc --uts --group-add --sysctl --health-cmd --health-interval
     --health-retries --health-timeout --health-start-period --stop-signal --stop-timeout
     --cidfile --annotation --cpuset-cpus --cpuset-mems --memory-swap --memory-reservation
-    --blkio-weight --isolation --cgroupns --userns --mac-address --cpu-shares -c
+    --blkio-weight --isolation --cgroupns --userns --mac-address --cpu-shares -c --label-file
     --pids-limit --volumes-from --volume-driver --network-alias --link-local-ip --domainname
     --memory-swappiness --kernel-memory --oom-score-adj --storage-opt --cgroup-parent
     --detach-keys --health-start-interval --blkio-weight-device --device-cgroup-rule

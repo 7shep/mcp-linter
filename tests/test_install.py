@@ -179,7 +179,8 @@ class ContainerTests(unittest.TestCase):
     def test_option_value_is_not_read_as_the_image(self):
         image = "img@sha256:" + "a" * 64
         for flag, value in (("--pids-limit", "100"), ("--volumes-from", "data"),
-                            ("--network-alias", "x"), ("--secret", "token")):
+                            ("--network-alias", "x"), ("--secret", "token"),
+                            ("--label-file", "labels.txt")):
             with self.subTest(flag=flag):
                 self.assertEqual(kinds(["docker", "run", flag, value, image]), [])
 
