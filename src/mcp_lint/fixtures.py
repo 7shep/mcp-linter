@@ -154,6 +154,25 @@ def check_probe(probe: Probe, tools: dict[str, ToolDef]) -> list[str]:
     return problems
 
 
+def _fits(value: Any, schema: dict[str, Any]) -> bool:
+    """Whether a placeholder passes a schema's type and size limits."""
+    if not _type_ok(value, schema):
+        return False
+    if isinstance(value, str):
+        if "pattern" in schema or "format" in schema:
+            return False  # a stub like "TODO" can't be assumed to match
+        return schema.get("minLength", 0) <= len(value) <= schema.get("maxLength", len(value))
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return (schema.get("minimum", value) <= value <= schema.get("maximum", value)
+                and not value <= schema.get("exclusiveMinimum", value - 1)
+                and not value >= schema.get("exclusiveMaximum", value + 1))
+    if isinstance(value, list):
+        return not schema.get("minItems")
+    if isinstance(value, dict):
+        return not schema.get("required")
+    return True
+
+
 def _placeholder(spec: dict[str, Any]) -> Any:
     if "default" in spec:
         return spec["default"]
@@ -163,9 +182,12 @@ def _placeholder(spec: dict[str, Any]) -> Any:
     if isinstance(kind, list):
         kind = next((k for k in kind if k != "null"), None)
     if kind is None:
-        for branch in spec.get("anyOf") or spec.get("oneOf") or []:
-            if isinstance(branch, dict) and branch.get("type") != "null":
-                return _placeholder(branch)
+        branches = [b for b in spec.get("anyOf") or spec.get("oneOf") or []
+                    if isinstance(b, dict) and b.get("type") != "null"]
+        if branches:
+            # The first branch whose stub passes it, else the first branch's stub.
+            stubs = [_placeholder(b) for b in branches]
+            return next((v for v, b in zip(stubs, branches) if _fits(v, b)), stubs[0])
     return {
         "integer": 1,
         "number": 1,
