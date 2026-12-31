@@ -255,11 +255,10 @@ class Night:
     # --- alerts ---
 
     def alerts_issue(self) -> dict:
-        found = [i for i in self.gh.pages(f"issues?state=all&labels={ALERTS}")
-                 if i["user"]["login"] in self.cfg["trusted"]]
-        if not found:
-            raise Stop("No alerts issue. Run: night.py bootstrap")
-        return found[0]
+        # By number, not by label: GitHub's filtered lists lag a few seconds behind.
+        if not self.cfg.get("alerts_issue"):
+            raise Stop("No alerts_issue in config.json. Run: night.py bootstrap")
+        return self.gh.call("GET", f"issues/{self.cfg['alerts_issue']}")
 
     def show_alerts(self) -> None:
         """Print alerts this run hasn't seen. Every command calls this, so nobody has to remember."""
@@ -354,6 +353,11 @@ class Night:
             meta = json.loads(meta.group(1))
             if meta["run"] == self.run or not self.claim(n, "review"):
                 continue
+            pr = self.gh.call("GET", f"pulls/{n}")  # the list may be stale; this is not
+            if pr["state"] != "open":
+                self.post(n, "done", f"**{self.run}** released this: it is already closed.")
+                self.drop()
+                continue
             self.state.update(kind="review", for_issue=meta["issue"], builder=meta["run"],
                               pr_head=pr["head"]["sha"])
             self.save()
@@ -371,6 +375,11 @@ class Night:
         for issue in queue:
             n = issue["number"]
             if not self.claim(n, "issue"):
+                continue
+            issue = self.gh.call("GET", f"issues/{n}")  # the list may be stale; this is not
+            if issue["state"] != "open" or READY not in {l["name"] for l in issue["labels"]}:
+                self.post(n, "done", f"**{self.run}** released this: it is no longer waiting for work.")
+                self.drop()
                 continue
             if not self.confirm(issue):
                 continue
@@ -620,7 +629,13 @@ class Night:
                 "sees new alerts between steps.\n\n**Close this issue to stop the night shift.** "
                 "Reopen it to allow it again. Comments from accounts outside "
                 "`.night/config.json` are ignored."})
-        print(f"Ready. Alerts issue: #{issue['number']}")
+        path = os.path.join(HERE, "config.json")
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        text = re.sub(r'"alerts_issue": \d+', f'"alerts_issue": {issue["number"]}', text)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        print(f"Ready. Alerts issue #{issue['number']} is in config.json: commit that.")
 
     def status(self) -> None:
         self.show_alerts()

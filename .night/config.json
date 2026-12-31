@@ -1,6 +1,7 @@
 {
   "repo": "7shep/mcp-linter",
   "trusted": ["7shep"],
+  "alerts_issue": 16,
   "nightly": "nightly",
   "main": "main",
   "branch_prefix": "claude/night-",
