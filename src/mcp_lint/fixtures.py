@@ -43,6 +43,9 @@ _JSON_TYPES = {
 }
 
 
+_NO_WRONG_VALUE = object()  # None can't mean this: null is itself a value to send
+
+
 class FixtureError(ValueError):
     """The fixtures file itself is malformed."""
 
@@ -169,11 +172,11 @@ def _placeholder(spec: dict[str, Any]) -> Any:
 
 
 def _wrong_value(spec: dict[str, Any]) -> Any:
-    """A value of the wrong JSON type for this parameter, or None if unknown."""
+    """A value of the wrong JSON type for this parameter, or _NO_WRONG_VALUE if unknown."""
     kind = spec.get("type")
     if isinstance(kind, list):
         kind = next((k for k in kind if k != "null"), None)
-    return {
+    value = {
         "string": 12345,
         "integer": "not-a-number",
         "number": "not-a-number",
@@ -181,6 +184,10 @@ def _wrong_value(spec: dict[str, Any]) -> Any:
         "array": "not-an-array",
         "object": "not-an-object",
     }.get(kind)
+    if value is None:
+        return _NO_WRONG_VALUE
+    # In a union such as ["string", "integer"], the value must fit none of the types.
+    return next((v for v in (value, True, [], {}, None) if not _type_ok(v, spec)), _NO_WRONG_VALUE)
 
 
 def _unknown_value(name: str) -> str:
@@ -224,7 +231,7 @@ def error_probes(tools: list[ToolDef]) -> list[Probe]:
             r = required[0]
             probes.append(make(f"missing {r}", {k: v for k, v in base.items() if k != r}, r))
         ordered = required + [p for p in t.params if p not in required]
-        typed = next((p for p in ordered if _wrong_value(t.params[p]) is not None
+        typed = next((p for p in ordered if _wrong_value(t.params[p]) is not _NO_WRONG_VALUE
                       and not t.params[p].get("enum")), None)
         if typed:
             probes.append(make(f"{typed} wrong type", {**base, typed: _wrong_value(t.params[typed])}, typed))
