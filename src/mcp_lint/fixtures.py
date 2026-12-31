@@ -157,6 +157,10 @@ def _placeholder(spec: dict[str, Any]) -> Any:
     kind = spec.get("type")
     if isinstance(kind, list):
         kind = next((k for k in kind if k != "null"), None)
+    if kind is None:
+        for branch in spec.get("anyOf") or spec.get("oneOf") or []:
+            if isinstance(branch, dict) and branch.get("type") != "null":
+                return _placeholder(branch)
     return {
         "integer": 1,
         "number": 1,
