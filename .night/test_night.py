@@ -427,7 +427,48 @@ class FindingTests(unittest.TestCase):
         self.settle("pass")
         self.assertEqual([r for r in self.a.pr_repros(7, 5) if r], [])
         with self.assertRaisesRegex(N.Stop, "nothing to fix"):
-            self.a.fix_pr("n")
+            self.a.fix_pr("n", "s")
+
+    NOTE = "The parser dropped the last line, so I kept it."
+    NEXT = "Check read_all() in src/a.py with an empty file."
+
+    def last(self):
+        return self.gh.comments(7)[-1]["body"]
+
+    def use_git(self, head="s2"):
+        N.git.side_effect = lambda *a, **k: {"ls-files": "src/a.py\nREADME.md", "merge-base": "s1"}.get(
+            a[0], "base" if a[-1] == self.a.nightly else head)
+
+    def test_a_fix_explains_itself_when_it_is_passed_on(self):
+        self.settle("import sys; sys.exit(42)")
+        self.use_git()
+        self.a.verify = mock.Mock(side_effect=[["new test failures: test_x\nValueError: boom"], []])
+        self.a.fix_pr("I tried trimming the input before parsing it.", self.NEXT)
+        self.a.fix_pr(self.NOTE, self.NEXT)
+        for text in ("Try 1: failed", "trimming the input", "ValueError: boom", self.NOTE, self.NEXT):
+            self.assertIn(text, self.last())
+        self.assertEqual(N.live_claims(self.a.events(7), self.a.night), [])
+
+    def test_a_vague_note_is_refused_and_the_claim_kept(self):
+        self.use_git()
+        for why, step in (("It failed.", self.NEXT), (self.NOTE, "Look at the parser more closely next time.")):
+            with self.assertRaises(N.Stop):
+                self.a.reject(why, step)
+        self.assertEqual(self.a.hold(), 7)
+
+    def test_a_stuck_reviewer_can_hand_off_with_its_work(self):
+        self.settle("import sys; sys.exit(42)")
+        self.use_git()
+        self.gh.set_label = mock.Mock()
+        self.a.handoff(mock.Mock(did=self.NOTE, worked="Nothing", failed=self.NOTE, next_step=self.NEXT))
+        self.assertIn("claude/night-7-a", self.last())
+        self.assertIn(self.NEXT, self.last())
+        self.assertTrue(self.a.events(7)[-1]["real"])
+        self.assertEqual(N.live_claims(self.a.events(7), self.a.night), [])
+        self.gh.set_label.assert_not_called()  # one agent giving up doesn't call the owner yet
+        with mock.patch("builtins.print") as said:
+            agent(self.gh, "b").print_notes(7)
+        self.assertIn(self.NEXT, str(said.call_args_list))
 
     def test_triage_leaves_findings_on_protected_files_to_the_owner(self):
         self.assertEqual(len(self.a.triage_findings(7)), 1)

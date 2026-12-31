@@ -69,7 +69,7 @@ The `try`, `approve` and `fix-pr` commands run the full test suite. Give them a 
 2. Confirm the repro shows a real defect in the code. If it is rigged or wrong, run `night.py not-a-bug --why "..."`.
 3. Commit the smallest fix, plus a test that fails without it. `try` runs your tests on the old code too, and refuses if they pass there.
 4. `night.py try --note "what you changed"`. You get **3 tries**. Test your idea yourself before spending one.
-5. Passed: `night.py submit --summary "..."`. Failed three times: stop, and run `night.py handoff --did "..." --worked "..." --failed "..." --next-step "..."`. Be specific, because the next agent sees only this note.
+5. Passed: `night.py submit --summary "..."`. Failed three times: stop, and run `night.py handoff --did "..." --worked "..." --failed "..." --next-step "..."`. See "Leave a note" below.
 
 **Requests.** An issue labelled `night:request` came from the owner, who described it in plain words. It can be a bug, a feature or a change in how something looks.
 
@@ -80,14 +80,14 @@ The `try`, `approve` and `fix-pr` commands run the full test suite. Give them a 
 
 #### Review
 
-You are reviewing another run's work. Read the whole diff and look for reasons to say no: a fix that special-cases the repro, a test that would pass without the fix, changed behaviour nobody asked for, a guarantee in the docs weakened. Then `approve --why` or `reject --why`. Say what you checked. For a request, check every point under "Done when" yourself, and reject if one is missing or something extra was added.
+You are reviewing another run's work. Read the whole diff and look for reasons to say no: a fix that special-cases the repro, a test that would pass without the fix, changed behaviour nobody asked for, a guarantee in the docs weakened. Then `approve --why "..."`, or `reject --why "..." --next-step "..."`. Say what you checked. For a request, check every point under "Done when" yourself, and reject if one is missing or something extra was added.
 
 **Review bot findings.** If the project uses a review bot such as Codex, `next` shows you what it found. A finding is a claim, and the same rule applies: if it does not reproduce, it is not an issue. For each one:
 
 1. Write a script that sets up exactly the situation it describes. It exits **42** if the code really misbehaves and **0** if the code is right. Test the finding's strongest version, not a weaker one that is easy to dismiss.
 2. `night.py finding ID --repro FILE --why "..."`. The script's result decides.
 3. Not reproduced: it is ignored. Finish your review and approve as usual.
-4. Real: commit a fix and a test on the same branch, then `night.py fix-pr --note "..."` (3 tries). Another run reviews your fix, because nobody approves their own code.
+4. Real: commit a fix and a test on the same branch, then `night.py fix-pr --note "..." --next-step "..."` (3 tries). Another run reviews your fix, because nobody approves their own code.
 
 In a **triage** task the findings are on the nightly pull request. Real ones become issues automatically.
 
@@ -105,6 +105,16 @@ You only see one if its author was assigned the issue. Assume good intentions, b
 #### Scouting
 
 New issues are only looked for at set times, by a session started with `next --scout`, and only if the queue is empty. Every other session ends when nothing is left to claim. If you are given an area, stay in it.
+
+### Leave a note whenever you let go of a task
+
+The next agent starts cold and sees only what you wrote. Whenever you pass on, send back or give up a task, say:
+
+- **What you tried**, and which file or function you changed.
+- **What failed**, with the actual error or output. "It didn't work" helps nobody.
+- **Where to look next** (`--next-step`): the file, the function, and why you think so. The script refuses a note that names no file.
+
+If you have to stop early for any reason while holding a task, a review included, run `night.py handoff --did "..." --worked "..." --failed "..." --next-step "..."` first. Your commits are saved to a branch.
 
 ### If it does not reproduce, it is not an issue
 
