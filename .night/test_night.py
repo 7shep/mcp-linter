@@ -117,7 +117,7 @@ class ReproTests(unittest.TestCase):
 class TryTests(unittest.TestCase):
     def test_a_fourth_try_is_refused(self):
         gh = FakeGitHub()
-        gh.call = mock.Mock(return_value={"body": ""})
+        gh.call = mock.Mock(return_value={"body": "", "labels": []})
         a = agent(gh, "a")
         a.claim(42, "issue")
         a.state["kind"] = "build"
@@ -322,6 +322,54 @@ class QueueTests(unittest.TestCase):
         self.worker("b").next(scout=True)  # claimed by a, so still in the queue
         self.assertFalse(self.said("SCOUT"))
 
+    def ask(self, *labels, body="Make it blue"):
+        self.add_issue()
+        self.issues[-1]["labels"] += [{"name": x} for x in (N.REQUEST, *labels)]
+        self.issues[-1]["body"] = body
+
+    def real_worker(self):
+        a = self.worker()
+        del a.confirm
+        return a
+
+    def test_a_feature_request_is_built_without_a_repro(self):
+        self.ask("enhancement")
+        self.real_worker().next()
+        self.assertTrue(self.said("BUILD #5"))
+        self.assertTrue(self.said("Done when"))
+        self.assertFalse(self.said("prove"))
+
+    def test_a_reported_bug_has_to_be_proven_before_a_try(self):
+        self.ask("bug")
+        a = self.real_worker()
+        a.next()
+        self.assertTrue(self.said("prove --repro"))
+        with self.assertRaisesRegex(N.Stop, "Prove the bug first"):
+            a.attempt("n")
+        path = os.path.join(tempfile.mkdtemp(), "r.py")
+        for code, ok in (("pass", False), ("import sys; sys.exit(42)", True)):
+            with open(path, "w") as fh:
+                fh.write("# mcp_lint\n" + code)
+            with mock.patch.object(N, "checked_out"):
+                if ok:
+                    a.prove(path)
+                else:
+                    with self.assertRaisesRegex(N.Stop, "NOT REPRODUCED"):
+                        a.prove(path)
+        self.assertIn("sys.exit(42)", a.proof(5))
+
+    def test_a_request_nobody_can_reproduce_goes_back_to_the_owner(self):
+        self.ask("bug")
+        a, self.gh.set_label = self.real_worker(), mock.Mock()
+        a.next()
+        a.not_a_bug("tried x")
+        self.gh.set_label.assert_called_once_with(5, N.HUMAN, remove=(N.READY,))
+
+    def test_a_blocked_request_waits(self):
+        self.ask(body="x\nBlocked by: #3")
+        self.real_worker().next()
+        self.assertTrue(self.said("NOTHING TO DO"))  # the fake answers every issue as open
+
     def test_peek_claims_nothing(self):
         self.worker().peek()
         self.assertTrue(self.said("NOTHING TO DO"))
@@ -358,7 +406,7 @@ class FindingTests(unittest.TestCase):
     def call(self, method, path, data=None):
         if path.endswith("/replies"):
             self.thread.append({"id": 2, "user": {"login": "owner"}, "body": data["body"], "in_reply_to_id": 1})
-        return {"body": "", "number": 7}
+        return {"body": "", "number": 7, "labels": []}
 
     def settle(self, code):
         path = os.path.join(tempfile.mkdtemp(), "r.py")
@@ -378,6 +426,11 @@ class FindingTests(unittest.TestCase):
         self.assertEqual([r for r in self.a.pr_repros(7, 5) if r], [])
         with self.assertRaisesRegex(N.Stop, "nothing to fix"):
             self.a.fix_pr("n")
+
+    def test_triage_leaves_findings_on_protected_files_to_the_owner(self):
+        self.assertEqual(len(self.a.triage_findings(7)), 1)
+        self.thread[0]["path"] = ".night/night.py"
+        self.assertEqual(self.a.triage_findings(7), [])
 
     def test_a_crashing_script_settles_nothing_and_blocks_approval(self):
         with self.assertRaisesRegex(N.Stop, "settles nothing"):

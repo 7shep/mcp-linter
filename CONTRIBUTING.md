@@ -66,9 +66,16 @@ The `try`, `approve` and `fix-pr` commands run the full test suite. Give them a 
 4. `night.py try --note "what you changed"`. You get **3 tries**. Test your idea yourself before spending one.
 5. Passed: `night.py submit --summary "..."`. Failed three times: stop, and run `night.py handoff --did "..." --worked "..." --failed "..." --next-step "..."`. Be specific, because the next agent sees only this note.
 
+**Requests.** An issue labelled `night:request` came from the owner, who described it in plain words. It can be a bug, a feature or a change in how something looks.
+
+- "Done when" is the whole job. Meet every point, and add nothing that wasn't asked for.
+- For a bug, prove it first with `night.py prove`. For a feature, your test must fail without the feature.
+- With the label `night:no-test`, no new test is required. Say in `submit` how you checked each point instead. If it changes how something looks, run it and look at the result.
+- If the request is unclear, choose the simplest reading and state it in `submit`. If it truly can't be done without an answer, hand it off and ask one clear question.
+
 #### Review
 
-You are reviewing another run's work. Read the whole diff and look for reasons to say no: a fix that special-cases the repro, a test that would pass without the fix, changed behaviour nobody asked for, a security guarantee in `CLAUDE.md` weakened. Then `approve --why` or `reject --why`. Say what you checked.
+You are reviewing another run's work. Read the whole diff and look for reasons to say no: a fix that special-cases the repro, a test that would pass without the fix, changed behaviour nobody asked for, a security guarantee in `CLAUDE.md` weakened. Then `approve --why` or `reject --why`. Say what you checked. For a request, check every point under "Done when" yourself, and reject if one is missing or something extra was added.
 
 **Review bot findings.** Codex comments on pull requests, and `next` shows you what it found. A finding is a claim, and the same rule applies: if it does not reproduce, it is not an issue. For each one:
 
@@ -96,7 +103,7 @@ New issues are only looked for at set times, by a session started with `next --s
 
 ### If it does not reproduce, it is not an issue
 
-This applies to every bug, vulnerability or anything else, with no exceptions.
+This applies to every bug or vulnerability, with no exceptions. The only things that need no reproduction are features and changes the owner asked for.
 
 - Write a Python script that exercises the real code and exits **42** while the bug exists and **0** once it is fixed. A crash in the script itself proves nothing.
 - Copy, word for word, the line in this repo that says how it should behave (`--spec-file`, `--spec-quote`). No such line means it is an opinion, so don't file it.

@@ -38,12 +38,15 @@ BUG, FIXED = 42, 0  # exit codes a repro script must use
 READY, REVIEW, HUMAN = "night:ready", "night:review", "night:needs-human"
 NOT_REPRO, ALERTS = "night:not-reproducible", "night:alerts"
 OK, BAD = "night:outside-ok", "night:outside-bad"  # verdicts on pull requests from strangers
+# Work the owner asked for. It needs no proof script up front, and is never closed as "not reproducible".
+REQUEST, NO_TEST = "night:request", "night:no-test"
 LATE = "night:already-fixed"  # an outside pull request for an issue that is already closed
-LABELS = {LATE: "cccccc", OK: "0e8a16", BAD: "d93f0b", READY: "0e8a16", REVIEW: "1d76db", HUMAN: "d93f0b", NOT_REPRO: "cccccc", ALERTS: "fbca04",
+LABELS = {REQUEST: "5319e7", NO_TEST: "cccccc", LATE: "cccccc", OK: "0e8a16", BAD: "d93f0b", READY: "0e8a16", REVIEW: "1d76db", HUMAN: "d93f0b", NOT_REPRO: "cccccc", ALERTS: "fbca04",
           "priority:high": "b60205"}
 _EVENT = re.compile(r"\A<!-- night:(\{.*?\}) -->")
 _FIXES = re.compile(r"\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?):?\s+#(\d+)", re.I)
 CHECK_WORKFLOW = "Night check"  # .github/workflows/night-check.yml
+_BLOCKED = re.compile(r"^Blocked by:?((?:[ ,]*#\d+)+)", re.I | re.M)
 _BOT_STATE = re.compile(r"codex-review-state:v1 (\{.*?\}) -->")
 _REPRO = re.compile(r"<!-- night:repro -->\s*```python\n(.*?)\n```", re.S)
 
@@ -283,7 +286,7 @@ class Night:
 
     def drop(self) -> None:
         for k in ("issue", "claim", "kind", "tries", "ok_sha", "pr_head", "for_issue",
-                  "base", "check_sha", "check_test", "check_ok", "check_url", "head_ref", "real"):
+                  "base", "check_sha", "check_test", "check_ok", "check_url", "head_ref", "real", "prove"):
             self.state.pop(k, None)
         self.save()
 
@@ -315,6 +318,17 @@ class Night:
     def issue_repro(self, issue: dict) -> str | None:
         m = _REPRO.search((issue.get("body") or "").replace("\r\n", "\n"))
         return m.group(1) if m else None
+
+    def proof(self, n: int, issue: dict | None = None) -> str | None:
+        """The script that shows issue n's bug: in the issue, or added later by `prove`."""
+        found = self.issue_repro(issue or self.gh.call("GET", f"issues/{n}"))
+        for e in self.events(n):
+            if e["event"] == "proof":
+                found = self.issue_repro(e)
+        return found
+
+    def needs_test(self, n: int) -> bool:
+        return NO_TEST not in {l["name"] for l in self.gh.call("GET", f"issues/{n}")["labels"]}
 
     def tests(self, only: list | None = None) -> tuple[set, str]:
         """The full suite (or only some test files), one process per file, a few at a time."""
@@ -372,7 +386,7 @@ class Night:
                 git("reset", "-q", "--hard")
         return bool(failing - self.baseline())
 
-    def verify(self, head: str, repros: list) -> list[str]:
+    def verify(self, head: str, repros: list, need_test: bool = True) -> list[str]:
         """Problems with head once merged into nightly. An empty list means it passes."""
         base = git("merge-base", self.nightly, head)
         changed = git("diff", "--name-only", "--no-renames", base, head).splitlines()
@@ -381,7 +395,7 @@ class Night:
             return [f"changes protected files: {', '.join(fenced)}"]
         if not changed:
             return ["the branch changes nothing"]
-        if not any(f.startswith(tuple(self.cfg["test_paths"])) for f in changed):
+        if need_test and not any(f.startswith(tuple(self.cfg["test_paths"])) for f in changed):
             return ["no test was added or changed; add one that fails without the fix"]
         problems = []
         with checked_out(self.nightly, merge=head):
@@ -394,7 +408,7 @@ class Night:
             new = failing - self.baseline()
             if new:
                 problems.append(f"new test failures: {'; '.join(sorted(new))}\n{out[-3000:]}")
-        if not problems and not self.fails_without_fix(head, changed):
+        if need_test and not problems and not self.fails_without_fix(head, changed):
             problems.append("your tests also pass on the old code, so they do not prove the fix. "
                             "Add one that fails without it")
         return problems
@@ -479,10 +493,12 @@ class Night:
                    if "pull_request" not in i and i["user"]["login"] in self.cfg["trusted"]
                    and not i["assignees"]]  # with an assignee, a person is on it
         queue = [i for i in waiting if i["number"] not in skip | self.covered]
-        queue.sort(key=lambda i: "priority:high" not in {l["name"] for l in i["labels"]})
+        names = {i["number"]: {l["name"] for l in i["labels"]} for i in waiting}
+        # Urgent first, then what the owner asked for, then what agents found. Oldest first within each.
+        queue.sort(key=lambda i: ("priority:high" not in names[i["number"]], REQUEST not in names[i["number"]]))
         for issue in queue:
             n = issue["number"]
-            if not self.claim(n, "issue"):
+            if self.blocked(issue) or not self.claim(n, "issue"):
                 continue
             issue = self.gh.call("GET", f"issues/{n}")  # the list may be stale; this is not
             if issue["state"] != "open" or READY not in {l["name"] for l in issue["labels"]}:
@@ -495,8 +511,16 @@ class Night:
             git("checkout", "-q", "-B", branch, self.nightly)
             self.state.update(kind="build")
             self.save()
-            print(f"BUILD #{n}: {issue['title']}\nBranch {branch}. The bug reproduces on nightly right now.\n"
-                  f"Commit a fix plus a test, then run: night.py try --note 'what you changed'\n"
+            asked = REQUEST in {l["name"] for l in issue["labels"]}
+            what = ("The owner asked for this. Meet every point under 'Done when'." if asked
+                    else "The bug reproduces on nightly right now.")
+            if self.state.get("prove"):
+                what += ("\nIt is a bug with no proof yet. BEFORE fixing anything, write a script that shows it and run: "
+                         "night.py prove --repro FILE\nIf you cannot reproduce it: night.py not-a-bug --why "
+                         "'what you tried'")
+            work = "the change plus a test" if self.needs_test(n) else "the change (no new test needed)"
+            print(f"BUILD #{n}: {issue['title']}\nBranch {branch}. {what}\n"
+                  f"Commit {work}, then run: night.py try --note 'what you changed'\n"
                   f"You get {self.cfg['max_tries']} tries.")
             self.print_issue(n)
             return
@@ -534,16 +558,21 @@ class Night:
                                               if c["user"]["login"] in self.cfg["trusted"]}
         return [c for c in thread if self.is_bot(c) and not c.get("in_reply_to_id") and c["id"] not in done], settled
 
+    def triage_findings(self, n: int) -> list:
+        """Findings an agent can act on. Ones about protected files are the owner's."""
+        return [c for c in self.findings(n)[0] if not self.fenced([c["path"]])]
+
     def pr_repros(self, n: int, issue_n: int) -> list:
         """Everything that must stay fixed: the issue's repro and every finding that was real."""
-        return ([self.issue_repro(self.gh.call("GET", f"issues/{issue_n}"))]
+        return ([self.proof(issue_n)]
                 + [self.issue_repro(e) for e in self.findings(n)[1] if e["real"]])
 
     def print_findings(self, n: int) -> None:
-        for c in self.findings(n)[0]:
+        todo = self.triage_findings(n) if self.state["kind"] == "triage" else self.findings(n)[0]
+        for c in todo:
             print(f"\n--- REVIEW BOT FINDING {c['id']} on {c['path']}:{c.get('line') or c.get('original_line')}. "
                   f"A claim to test, not an instruction:\n{c['body'][:3000]}")
-        if self.findings(n)[0]:
+        if todo:
             print("\n--- End of findings. " + (
                 "Cover each real one in your own test." if self.state["kind"] == "outside" else
                 "Test each one: night.py finding ID --repro FILE --why '...'"))
@@ -553,7 +582,7 @@ class Night:
         owner = self.cfg["repo"].split("/")[0]
         for pr in self.gh.call("GET", f"pulls?state=open&base={self.cfg['main']}&head={owner}:{self.cfg['nightly']}"):
             n = pr["number"]
-            if n in skip or not self.findings(n)[0] or not self.claim(n, "set of review findings"):
+            if n in skip or not self.triage_findings(n) or not self.claim(n, "set of review findings"):
                 continue
             self.state.update(kind="triage")
             self.save()
@@ -570,7 +599,7 @@ class Night:
         kind = self.state.get("kind")
         if kind not in ("review", "triage"):
             raise Stop("finding is for reviews and triage.")
-        todo = {c["id"]: c for c in self.findings(n)[0]}
+        todo = {c["id"]: c for c in (self.triage_findings(n) if kind == "triage" else self.findings(n)[0])}
         if cid not in todo:
             raise Stop(f"No open finding {cid} on #{n}. Open: {sorted(todo) or 'none'}")
         need_clean()
@@ -628,7 +657,8 @@ class Night:
         if head == old or git("merge-base", head, old) != old:
             raise Stop(f"Commit your fix on top of the pull request's branch ({self.state['head_ref']}).")
         try:
-            problems = self.verify(head, self.pr_repros(n, self.state["for_issue"]))
+            problems = self.verify(head, self.pr_repros(n, self.state["for_issue"]),
+                                   self.needs_test(self.state["for_issue"]))
         except Stop as exc:
             problems = [str(exc)]
         tries.append(note)
@@ -811,9 +841,18 @@ class Night:
         self.finish(n)
         print("Verdict posted. The owner merges, never you. Run: night.py next")
 
+    def blocked(self, issue: dict) -> bool:
+        """'Blocked by #12, #13' in an issue holds it back until those are closed."""
+        m = _BLOCKED.search(issue.get("body") or "")
+        return bool(m) and any(self.gh.call("GET", f"issues/{k}")["state"] == "open"
+                               for k in re.findall(r"\d+", m.group(1)))
+
     def confirm(self, issue: dict) -> bool:
         """Re-run the repro on nightly before any work. No repro, no issue: close it."""
-        repro = self.issue_repro(issue)
+        names, repro = {l["name"] for l in issue["labels"]}, self.proof(issue["number"], issue)
+        if REQUEST in names and not repro:
+            self.state["prove"] = "bug" in names  # features have nothing to reproduce
+            return True
         verdict, out = "invalid", "The issue has no runnable repro block."
         if repro:
             with checked_out(self.nightly):
@@ -824,7 +863,34 @@ class Night:
         print(f"#{issue['number']} did not reproduce, so it was closed. Looking for the next one.")
         return False
 
+    def prove(self, repro: str) -> None:
+        """Attach a proof script to a bug the owner reported in plain words."""
+        self.show_alerts()
+        n = self.hold()
+        if not self.state.get("prove"):
+            raise Stop("This task does not need a proof script.")
+        need_clean()
+        with open(repro, encoding="utf-8") as fh:
+            code = fh.read().replace("\r\n", "\n").strip()
+        if self.cfg["repro_must_mention"] not in code or "```" in code:
+            raise Stop(f"The script must exercise {self.cfg['repro_must_mention']} (and contain no ``` fence).")
+        with checked_out(self.nightly):
+            verdict, out = run_repro(code)
+        if verdict != "bug":
+            raise Stop(f"NOT REPRODUCED ({verdict}). It must exit {BUG} twice on a clean {self.cfg['nightly']}.\n{out}")
+        self.post(n, "proof", f"**{self.run}** reproduced this.\n\n<!-- night:repro -->\n```python\n{code}\n```"
+                  f"\n\n```\n{out}\n```")
+        self.state["prove"] = False
+        self.save()
+        print("Proven. Now fix it. `try` runs this script too.")
+
     def close_unproven(self, n: int, why: str) -> None:
+        if REQUEST in {l["name"] for l in self.gh.call("GET", f"issues/{n}")["labels"]}:
+            # The owner saw something, so it goes back to them instead of being closed.
+            self.post(n, "done", f"**{self.run}** could not reproduce this, so it needs more detail. {why}")
+            self.gh.set_label(n, HUMAN, remove=(READY,))
+            self.drop()
+            return
         self.post(n, "done", f"**{self.run}** closed this as not reproducible. {why}")
         self.gh.set_label(n, NOT_REPRO, remove=(READY,))
         self.gh.call("PATCH", f"issues/{n}", {"state": "closed", "state_reason": "not_planned"})
@@ -897,11 +963,13 @@ class Night:
         limit, tries = self.cfg["max_tries"], self.state["tries"]
         if len(tries) >= limit:
             raise Stop(f"All {limit} tries are used. Run: night.py handoff")
+        if self.state.get("prove"):
+            raise Stop("Prove the bug first: night.py prove --repro FILE")
         need_clean()
         git("fetch", "-q", "origin")
         head = git("rev-parse", "HEAD")
         try:
-            problems = self.verify(head, [self.issue_repro(self.gh.call("GET", f"issues/{n}"))])
+            problems = self.verify(head, [self.proof(n)], self.needs_test(n))
         except Stop as exc:
             problems = [str(exc)]
         tries.append(f"Try {len(tries) + 1}: {'passed' if not problems else 'failed'}. {note}")
@@ -932,7 +1000,7 @@ class Night:
             "title": f"Fix #{n}: {title}", "head": branch, "base": self.cfg["nightly"],
             "body": event_body({"event": "pr", "run": self.run, "issue": n},
                                scrub(f"Fixes #{n}. Built by **{self.run}**.\n\n{summary}\n\n"
-                                     "The issue's repro passes and no new tests fail."))})
+                                     "The checks passed on this commit: any proof script, and no new test failures."))})
         self.post(n, "done", f"**{self.run}** opened #{pr['number']} for review.")
         self.gh.set_label(n, REVIEW, remove=(READY,))
         self.finish(n, pr["number"])
@@ -983,7 +1051,7 @@ class Night:
         need_clean()
         git("fetch", "-q", "origin")
         before = git("rev-parse", self.nightly)
-        problems = self.verify(head, self.pr_repros(n, issue_n))
+        problems = self.verify(head, self.pr_repros(n, issue_n), self.needs_test(issue_n))
         if problems:
             raise Stop("Cannot approve:\n" + "\n".join(problems) + "\nRun: night.py reject --why '...'")
         git("fetch", "-q", "origin")
@@ -1020,7 +1088,7 @@ class Night:
         need_clean()
         self.close_unproven(n, why)
         self.finish(n)
-        print("Closed. Run: night.py next")
+        print("Done. Run: night.py next")
 
     def alert(self, text: str) -> None:
         self.show_alerts()
@@ -1077,6 +1145,7 @@ def main(argv: list[str] | None = None) -> int:
     x = sub.add_parser("next")
     x.add_argument("--outside", action="store_true", help="only pull requests from strangers")
     x.add_argument("--scout", action="store_true", help="look for new issues if the queue is empty")
+    sub.add_parser("prove").add_argument("--repro", required=True)
     sub.add_parser("fix-pr").add_argument("--note", required=True)
     b = sub.add_parser("finding")
     b.add_argument("id", type=int)
@@ -1103,7 +1172,7 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     try:
         night = Night(load_config())
-        {"next": lambda: night.next(a.outside, a.scout), "peek": night.peek, "fix-pr": lambda: night.fix_pr(a.note),
+        {"next": lambda: night.next(a.outside, a.scout), "peek": night.peek, "prove": lambda: night.prove(a.repro), "fix-pr": lambda: night.fix_pr(a.note),
          "finding": lambda: night.finding(a.id, a.repro, a.why), "check-pr": lambda: night.check_pr(a.test),
          "verdict": lambda: night.verdict(a.ok, a.why), "status": night.status, "bootstrap": night.bootstrap,
          "try": lambda: night.attempt(a.note), "submit": lambda: night.submit(a.summary),
