@@ -155,8 +155,20 @@ def _placeholder(spec: dict[str, Any]) -> Any:
     if spec.get("enum"):
         return spec["enum"][0]
     kind = spec.get("type")
+    if kind is None:
+        for kw in ("anyOf", "oneOf"):
+            branches = spec.get(kw)
+            if isinstance(branches, list) and branches:
+                branch = next(
+                    (b for b in branches if isinstance(b, dict) and b.get("type") != "null"),
+                    branches[0] if isinstance(branches[0], dict) else None,
+                )
+                if branch is not None:
+                    return _placeholder(branch)
     if isinstance(kind, list):
         kind = next((k for k in kind if k != "null"), None)
+    if kind == "null":
+        return None
     return {
         "integer": 1,
         "number": 1,
