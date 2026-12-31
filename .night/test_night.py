@@ -358,12 +358,13 @@ class QueueTests(unittest.TestCase):
                         a.prove(path)
         self.assertIn("sys.exit(42)", a.proof(5))
 
-    def test_a_request_nobody_can_reproduce_goes_back_to_the_owner(self):
+    def test_a_reported_bug_nobody_can_reproduce_is_closed(self):
         self.ask("bug")
-        a, self.gh.set_label = self.real_worker(), mock.Mock()
+        a = self.real_worker()
         a.next()
-        a.not_a_bug("tried x")
-        self.gh.set_label.assert_called_once_with(5, N.HUMAN, remove=(N.READY,))
+        with mock.patch.object(a, "close_unproven") as close:
+            a.not_a_bug("tried x")
+        close.assert_called_once_with(5, "tried x")
 
     def test_a_blocked_request_waits(self):
         self.ask(body="x\nBlocked by: #3")

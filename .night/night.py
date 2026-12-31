@@ -38,7 +38,7 @@ BUG, FIXED = 42, 0  # exit codes a repro script must use
 READY, REVIEW, HUMAN = "night:ready", "night:review", "night:needs-human"
 NOT_REPRO, ALERTS = "night:not-reproducible", "night:alerts"
 OK, BAD = "night:outside-ok", "night:outside-bad"  # verdicts on pull requests from strangers
-# Work the owner asked for. It needs no proof script up front, and is never closed as "not reproducible".
+# Work the owner asked for. Features need no proof. A bug is proven by the agent that takes it, or closed.
 REQUEST, NO_TEST = "night:request", "night:no-test"
 LATE = "night:already-fixed"  # an outside pull request for an issue that is already closed
 LABELS = {REQUEST: "5319e7", NO_TEST: "cccccc", LATE: "cccccc", OK: "0e8a16", BAD: "d93f0b", READY: "0e8a16", REVIEW: "1d76db", HUMAN: "d93f0b", NOT_REPRO: "cccccc", ALERTS: "fbca04",
@@ -885,12 +885,6 @@ class Night:
         print("Proven. Now fix it. `try` runs this script too.")
 
     def close_unproven(self, n: int, why: str) -> None:
-        if REQUEST in {l["name"] for l in self.gh.call("GET", f"issues/{n}")["labels"]}:
-            # The owner saw something, so it goes back to them instead of being closed.
-            self.post(n, "done", f"**{self.run}** could not reproduce this, so it needs more detail. {why}")
-            self.gh.set_label(n, HUMAN, remove=(READY,))
-            self.drop()
-            return
         self.post(n, "done", f"**{self.run}** closed this as not reproducible. {why}")
         self.gh.set_label(n, NOT_REPRO, remove=(READY,))
         self.gh.call("PATCH", f"issues/{n}", {"state": "closed", "state_reason": "not_planned"})

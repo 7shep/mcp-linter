@@ -69,7 +69,7 @@ The `try`, `approve` and `fix-pr` commands run the full test suite. Give them a 
 **Requests.** An issue labelled `night:request` came from the owner, who described it in plain words. It can be a bug, a feature or a change in how something looks.
 
 - "Done when" is the whole job. Meet every point, and add nothing that wasn't asked for.
-- For a bug, prove it first with `night.py prove`. For a feature, your test must fail without the feature.
+- For a bug, prove it first with `night.py prove`. If you cannot reproduce it, it is not an issue: close it with `night.py not-a-bug` and say what you tried. For a feature, your test must fail without the feature.
 - With the label `night:no-test`, no new test is required. Say in `submit` how you checked each point instead. If it changes how something looks, run it and look at the result.
 - If the request is unclear, choose the simplest reading and state it in `submit`. If it truly can't be done without an answer, hand it off and ask one clear question.
 
