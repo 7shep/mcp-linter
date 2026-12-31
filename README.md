@@ -2,7 +2,7 @@
 
 A linter for [MCP](https://modelcontextprotocol.io) servers. It connects to a server, reads its tool definitions, and flags the things that make tools hard for agents to use, based on Anthropic's [Writing effective tools for agents](https://www.anthropic.com/engineering/writing-tools-for-agents).
 
-> Static rules S1–S9, probe rules P1–P5, a lockfile, install lint (I1), a token-weighted score, a fixing proxy with an optional trifecta guard, and an eval mode are done. See [Eval](#eval) for whether the findings matter.
+> Static rules S1–S10, probe rules P1–P5, a lockfile, install lint (I1), a token-weighted score, a fixing proxy with an optional trifecta guard, and an eval mode are done. See [Eval](#eval) for whether the findings matter.
 
 ![Task success with and without mcp-lint fixes: all tasks 53% to 98%, markitdown-mcp 0% to 100%, server-filesystem 80% to 100%, mcp-server-git 80% to 93%](https://raw.githubusercontent.com/7shep/mcp-linter/main/eval/chart/success.png)
 
@@ -175,6 +175,7 @@ Probes
 | S7 | warning | `list_*` / `get_all_*` tool with no limit, paging, or filter parameter |
 | S8 | error / warning / info | Hidden text in tool metadata: invisible Unicode TAG or bidi characters (error), zero-width characters, HTML comments, references to credential files, instructions to hide things from the user, and claims to override other servers' tools |
 | S9 | info | Tools whose annotations have neither `readOnlyHint` nor `destructiveHint` (one finding per server). Clients use these to decide what may run without asking. Not scored |
+| S10 | warning / info | A top-level string parameter whose name is or ends in `command`, `cmd`, `shell` or `sql` (warning), or `path`, `url` or `uri` (info), with no `enum`, `const` or `pattern` in its schema (`format` also counts for URLs and URIs). `query` is not flagged. Nothing in the schema limits the value; the server may still check it, which the linter can't see. Not scored |
 
 S8 scans every string in a tool's metadata: the description, parameter names and nested schema fields, enum values, defaults, and annotations. It looks for text the model reads but a user never sees, such as TAG characters that spell out instructions, and for references to `~/.ssh` or `mcp.json`. It is a security check, so it does not add to the score. `instead of` and `you must` are deliberately not flagged, because many legitimate descriptions use them.
 

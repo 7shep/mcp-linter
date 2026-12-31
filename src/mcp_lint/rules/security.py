@@ -1,11 +1,14 @@
-"""Security rules: text in tool metadata that a model reads but a user never sees.
+"""Security rules: hidden text in tool metadata (S8) and open-ended risky inputs (S10).
 
 A malicious server can hide instructions in a description, a nested schema
 field, a parameter name, or an enum value. Approval screens show users little
 of that, but the model reads all of it. These checks are static: they flag
 suspicious text and never call a tool.
 
-S8 is a security finding, not a token-waste one, so ``score.py`` gives it no
+S10 looks at parameters instead: a command, SQL, path or URL string that the
+schema does not limit is easy for a confused or hijacked agent to misuse.
+
+Both are security findings, not token-waste ones, so ``score.py`` gives them no
 token cost.
 """
 
@@ -15,6 +18,7 @@ import re
 from collections.abc import Iterator
 
 from mcp_lint.models import Finding, Severity, ToolDef
+from mcp_lint.text import split_name
 
 MAX_SNIPPET = 80
 MAX_CODES = 5
@@ -251,4 +255,53 @@ def s8_hidden_text(tools: list[ToolDef]) -> list[Finding]:
     return findings
 
 
-SECURITY_RULES = [s8_hidden_text]
+# S10: the last word of a parameter name decides the severity.
+RISKY_WORDS = {
+    "command": Severity.WARNING, "cmd": Severity.WARNING,
+    "shell": Severity.WARNING, "sql": Severity.WARNING,
+    "path": Severity.INFO, "url": Severity.INFO, "uri": Severity.INFO,
+}
+STRING_LIMITS = ("enum", "const", "pattern")
+
+
+def _takes_open_string(spec: dict, limits: tuple[str, ...]) -> bool:
+    """True if the schema declares a string and leaves at least one way of passing any string."""
+    every = spec.get("allOf")
+    every = [b for b in every if isinstance(b, dict)] if isinstance(every, list) else []
+    if any(key in part for part in (spec, *every) for key in limits):
+        return False
+    options = spec.get("anyOf") or spec.get("oneOf")
+    if isinstance(options, list):
+        # A branch applies on top of the parameter's own keywords (Optional[str] is a union).
+        parent = {k: v for k, v in spec.items() if k not in ("anyOf", "oneOf")}
+        return any(_takes_open_string({**parent, **b}, limits) for b in options if isinstance(b, dict))
+    kind = spec.get("type")
+    return "string" in (kind if isinstance(kind, list) else [kind])
+
+
+def s10_open_risky_input(tools: list[ToolDef]) -> list[Finding]:
+    """S10: a raw command, SQL, path or URL string parameter that the schema does not limit."""
+    findings: list[Finding] = []
+    for tool in tools:
+        for name, spec in tool.params.items():
+            words = split_name(name)
+            if not words or words[-1] not in RISKY_WORDS:
+                continue
+            word = words[-1]
+            limits = STRING_LIMITS + (("format",) if word in ("url", "uri") else ())
+            if not _takes_open_string(spec, limits):
+                continue
+            findings.append(Finding(
+                rule="S10",
+                severity=RISKY_WORDS[word],
+                tool=tool.name,
+                message=f"Parameter '{_escape(name)}' takes any {word} string: "
+                        "nothing here limits this.",
+                param=_escape(name),
+                hint="Add an 'enum' or 'pattern', or say in the description what is allowed "
+                     "and what the server refuses.",
+            ))
+    return findings
+
+
+SECURITY_RULES = [s8_hidden_text, s10_open_risky_input]

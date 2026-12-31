@@ -7,7 +7,8 @@ import unittest
 
 from mcp_lint.models import Severity, ToolDef
 from mcp_lint.rules import run_static
-from mcp_lint.rules.security import s8_hidden_text
+from mcp_lint.rules.security import s8_hidden_text, s10_open_risky_input
+from mcp_lint.score import score_server
 
 HERE = os.path.dirname(__file__)
 ROOT = os.path.dirname(HERE)
@@ -293,6 +294,64 @@ class EscapingTests(unittest.TestCase):
         [f] = s8(tool(GOOD_DESC + " <!--" + "x" * 300 + "-->"))
         self.assertLess(len(f.message), 200)
         self.assertIn("...", f.message)
+
+
+class OpenRiskyInputTests(unittest.TestCase):
+    def s10(self, name, spec):
+        return s10_open_risky_input([tool(schema={"type": "object", "properties": {name: spec}})])
+
+    def test_severity_follows_the_last_word_in_any_naming_style(self):
+        expected = {
+            Severity.WARNING: ("command", "cmd", "shell", "sql", "startCommand", "raw_sql", "init-shell"),
+            Severity.INFO: ("path", "url", "uri", "file_path", "filePath", "base-url", "targetURI"),
+        }
+        for severity, names in expected.items():
+            for name in names:
+                with self.subTest(name):
+                    [f] = self.s10(name, {"type": "string"})
+                    self.assertEqual((f.rule, f.severity, f.tool, f.param), ("S10", severity, "t", name))
+                    self.assertIn("nothing here limits this", f.message)
+                    self.assertIn("'enum'", f.hint)
+
+    def test_other_names_are_not_flagged(self):
+        for name in ("query", "search_query", "pathology", "curl", "paths", "command_id", "urlMode"):
+            with self.subTest(name):
+                self.assertEqual(self.s10(name, {"type": "string"}), [])
+
+    def test_schema_limits_stop_the_finding(self):
+        for limit in ({"enum": ["a"]}, {"const": "a"}, {"pattern": "^a"}):
+            for name in ("command", "path", "url"):
+                with self.subTest(name=name, limit=limit):
+                    self.assertEqual(self.s10(name, {"type": "string", **limit}), [])
+        for name in ("url", "uri"):
+            self.assertEqual(self.s10(name, {"type": "string", "format": "uri"}), [])
+        for name in ("command", "path"):
+            self.assertEqual(len(self.s10(name, {"type": "string", "format": "uri"})), 1)
+
+    def test_only_strings_are_flagged_including_optional_ones(self):
+        for spec in ({"type": "integer"}, {"type": "array", "items": {"type": "string"}}, {},
+                     {"anyOf": [{"type": "string", "enum": ["a"]}, {"type": "null"}]},
+                     {"type": "string", "anyOf": [{"pattern": "^a"}, {"const": "b"}]},
+                     {"type": "string", "allOf": [{"pattern": "^a"}]}):
+            with self.subTest(spec=spec):
+                self.assertEqual(self.s10("command", spec), [])
+        for spec in ({"type": ["string", "null"]},
+                     {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                     {"oneOf": [{"type": "string", "enum": ["a"]}, {"type": "string"}]}):
+            with self.subTest(spec=spec):
+                self.assertEqual(len(self.s10("command", spec)), 1)
+
+    def test_nested_parameters_are_left_alone(self):
+        spec = {"type": "object", "properties": {"command": {"type": "string"}}}
+        self.assertEqual(self.s10("options", spec), [])
+
+    def test_runs_with_the_static_rules_and_is_not_scored(self):
+        tools = [tool(schema={"type": "object", "properties": {"command": {"type": "string"}}})]
+        found = run_static(tools)
+        self.assertIn("S10", [f.rule for f in found])
+        without = [f for f in found if f.rule != "S10"]
+        self.assertEqual(score_server(tools, found, None).to_dict(),
+                         score_server(tools, without, None).to_dict())
 
 
 class RunStaticTests(unittest.TestCase):
