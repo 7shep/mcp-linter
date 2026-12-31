@@ -446,6 +446,8 @@ The guard has these limits:
 
 ## Development
 
+Want to contribute? Read [CONTRIBUTING.md](CONTRIBUTING.md) first: pull requests need an assigned issue.
+
 ```bash
 python -m unittest discover -s tests
 ```
