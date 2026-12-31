@@ -78,6 +78,8 @@ def load_fixtures(path: str) -> list[Probe]:
     with open(path, encoding="utf-8") as fh:
         try:
             data = json.load(fh)
+        except UnicodeDecodeError as exc:
+            raise FixtureError(f"{path}: not valid UTF-8 ({exc})") from exc
         except json.JSONDecodeError as exc:
             raise FixtureError(f"{path}: not valid JSON ({exc})") from exc
     if not isinstance(data, dict) or not isinstance(data.get("probes"), list):

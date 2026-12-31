@@ -81,6 +81,18 @@ class LoadTests(unittest.TestCase):
             finally:
                 os.remove(path)
 
+    def test_non_utf8_file_raises_fixture_error(self):
+        path = write_tmp({})
+        try:
+            with open(path, "wb") as fh:
+                fh.write(b'{"probes": [{"tool": "caf\xe9"}]}')
+            with self.assertRaises(FixtureError) as ctx:
+                load_fixtures(path)
+        finally:
+            os.remove(path)
+        self.assertIn(path, str(ctx.exception))
+        self.assertIn("UTF-8", str(ctx.exception))
+
 
 class CheckProbeTests(unittest.TestCase):
     def test_valid_probe_runs(self):
