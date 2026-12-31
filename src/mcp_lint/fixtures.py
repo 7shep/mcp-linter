@@ -75,11 +75,13 @@ def _expand(value: Any, mapping: dict[str, str]) -> Any:
 
 
 def load_fixtures(path: str) -> list[Probe]:
-    with open(path, encoding="utf-8") as fh:
-        try:
+    try:
+        with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
-        except json.JSONDecodeError as exc:
-            raise FixtureError(f"{path}: not valid JSON ({exc})") from exc
+    except json.JSONDecodeError as exc:
+        raise FixtureError(f"{path}: not valid JSON ({exc})") from exc
+    except UnicodeDecodeError as exc:
+        raise FixtureError(f"{path}: not valid UTF-8 ({exc})") from exc
     if not isinstance(data, dict) or not isinstance(data.get("probes"), list):
         raise FixtureError(f"{path}: expected an object with a 'probes' list")
     if data.get("version", FIXTURES_VERSION) != FIXTURES_VERSION:
