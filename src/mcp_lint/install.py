@@ -108,7 +108,9 @@ _UV_VALUE = frozenset({
 _WITH_FLAGS = frozenset({"--with", "-w", "--with-editable"})
 _NPM_VALUE = frozenset({
     "--cache", "--registry", "--prefix", "--userconfig", "-w", "--workspace", "-c", "--call",
-    "--node-options", "-p", "--package",
+    "--node-options", "-p", "--package", "--loglevel", "--globalconfig", "--before",
+    "--min-release-age", "--proxy", "--https-proxy", "--noproxy", "--cafile", "--fetch-retries",
+    "--fetch-timeout", "--script-shell", "--tag", "--omit", "--include", "--otp",
 })
 _PIP_VALUE = frozenset({
     "--log", "--proxy", "--retries", "--timeout", "--exists-action", "--trusted-host", "--cert",
