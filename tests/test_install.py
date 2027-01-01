@@ -151,6 +151,14 @@ class UvOptionValueTests(unittest.TestCase):
                     ["unpinned"])
 
 
+class InterpreterOptionValueTests(unittest.TestCase):
+    def test_value_of_interpreter_option_is_not_the_script(self):
+        for flag, value in (("-X", "utf8"), ("-W", "ignore"), ("--check-hash-based-pycs", "always")):
+            with self.subTest(flag=flag):
+                argv = ["python", flag, value, "-m", "pip", "install", "requests"]
+                self.assertEqual(kinds(argv), ["no_hashes"])
+
+
 class PipTests(unittest.TestCase):
     def test_no_hashes_for_pip_forms(self):
         for argv in (["pip", "install", "foo"], ["pip3", "install", "-r", "req.txt"],

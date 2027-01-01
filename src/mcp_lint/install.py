@@ -816,7 +816,7 @@ def _interp_pip(args: list[str]) -> list[_Hit]:
             return _pip_cmd(args[i + 1:])
         if not tok.startswith("-") or tok == "-":
             return []
-        i += 1
+        i += 2 if tok in ("-X", "-W", "--check-hash-based-pycs") else 1
     return []
 
 
