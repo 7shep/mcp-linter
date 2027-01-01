@@ -194,6 +194,17 @@ class ContainerTests(unittest.TestCase):
         self.assertEqual(lint_command(["docker", "run", "-dit", "-p8080:80", f"img@sha256:{SHA64}"]), [])
 
 
+class DockerGlobalOptionTests(unittest.TestCase):
+    def test_global_options_before_run_still_check_the_image(self):
+        for argv in (["docker", "--log-level", "error", "run", "mcp/fetch"],
+                     ["docker", "--context", "remote", "--debug", "run", "mcp/fetch"],
+                     ["docker", "-H", "tcp://host:1", "container", "run", "mcp/fetch"],
+                     ["podman", "--log-level=error", "run", "mcp/fetch"],
+                     ["podman", "container", "run", "mcp/fetch"]):
+            with self.subTest(argv=argv):
+                self.assertEqual(kinds(argv), ["no_digest"])
+
+
 class KnownBadTests(unittest.TestCase):
     def test_npm_known_bad_is_the_only_finding(self):
         got = lint_command(["npx", "-y", "postmark-mcp@1.0.16"])
