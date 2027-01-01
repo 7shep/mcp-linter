@@ -157,6 +157,25 @@ class FixResultTests(unittest.TestCase):
         fixed, _ = fix_result(result("Error: file not found"), FixOptions(errors=False))
         self.assertFalse(fixed.is_error)
 
+    def test_titled_document_is_not_an_error(self):
+        for doc in ("Error handling guide\n\nUse try/except.\n",
+                    "Exception hierarchy\r\n\r\nAll inherit from BaseException.",
+                    "Error codes reference\n\n404 means not found."):
+            fixed, rep = fix_result(result(doc), FixOptions())
+            self.assertFalse(fixed.is_error, doc)
+            self.assertFalse(rep.error_flagged)
+
+    def test_error_ending_in_a_document_word_is_still_an_error(self):
+        for message in ("Error fetching documentation\n\nHTTP 404 Not Found",
+                        "Failed to load docs\n\nConnection refused",
+                        "Error resolving reference\n\nSymbol x is not defined",
+                        "Error loading user guide\n\nENOENT",
+                        "Failed to apply coding conventions\n\nConfig missing",
+                        "Error: guide\n\nnot found", "Error handling failed\n\nTry again.",
+                        "Error processing request\n\nDatabase connection timed out."):
+            fixed, _ = fix_result(result(message), FixOptions())
+            self.assertTrue(fixed.is_error, message)
+
     def test_paging_can_be_switched_off(self):
         fixed, rep = fix_result(result(BIG), FixOptions(paging=False))
         self.assertFalse(rep.paged)

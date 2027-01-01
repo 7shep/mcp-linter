@@ -99,7 +99,11 @@ _UV_VALUE = frozenset({
     "--refresh-package", "--reinstall-package", "--index-strategy", "--keyring-provider",
     "--resolution", "--prerelease", "--exclude-newer", "--link-mode", "--color", "--config-file",
     "--python-platform", "--allow-insecure-host", "--from", "--python", "-p", "--index",
-    "--extra-index-url", "--default-index", "--spec",
+    "--extra-index-url", "--default-index", "--spec", "--python-preference", "--python-fetch",
+    "--group", "--no-group", "--only-group", "--extra", "--no-extra", "--package",
+    "--no-binary-package", "--no-build-package", "--no-build-isolation-package",
+    "--no-sources-package", "--upgrade-group", "--config-settings-package",
+    "--exclude-newer-package", "--fork-strategy", "--torch-backend",
 })
 _WITH_FLAGS = frozenset({"--with", "-w", "--with-editable"})
 _NPM_VALUE = frozenset({
@@ -118,7 +122,14 @@ _DOCKER_VALUE = frozenset("""
     --expose --shm-size --pid --ipc --uts --group-add --sysctl --health-cmd --health-interval
     --health-retries --health-timeout --health-start-period --stop-signal --stop-timeout
     --cidfile --annotation --cpuset-cpus --cpuset-mems --memory-swap --memory-reservation
-    --blkio-weight --isolation --cgroupns --userns --mac-address --cpu-shares -c
+    --blkio-weight --isolation --cgroupns --userns --mac-address --cpu-shares -c --label-file
+    --pids-limit --volumes-from --volume-driver --network-alias --link-local-ip --domainname
+    --memory-swappiness --kernel-memory --oom-score-adj --storage-opt --cgroup-parent
+    --detach-keys --health-start-interval --blkio-weight-device --device-cgroup-rule
+    --device-read-bps --device-read-iops --device-write-bps --device-write-iops
+    --cpu-period --cpu-quota --cpu-rt-period --cpu-rt-runtime --cpu-count --cpu-percent
+    --io-maxbandwidth --io-maxiops
+    --pod --secret --authfile --arch --os --variant --tz --umask --uidmap --gidmap
 """.split())
 
 

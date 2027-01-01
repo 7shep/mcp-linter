@@ -150,6 +150,48 @@ class TemplateTests(unittest.TestCase):
         self.assertNotIn("_warning", s)
         self.assertIn("_warning", w)
 
+    def test_placeholder_fits_an_anyof_or_oneof_branch(self):
+        branches = [{"type": "null"}, {"type": "integer"}]
+        for key in ("anyOf", "oneOf"):
+            with self.subTest(key):
+                tool = ToolDef("get", input_schema={
+                    "type": "object", "properties": {"count": {key: branches}}, "required": ["count"],
+                })
+                self.assertEqual(template([tool])["probes"][0]["args"], {"count": 1})
+
+    def test_placeholder_tries_a_later_branch_when_the_first_does_not_fit(self):
+        for first in ({"type": "integer", "minimum": 5}, {"type": "integer", "exclusiveMinimum": 1},
+                      {"type": "array", "minItems": 1}):
+            with self.subTest(first=first):
+                tool = ToolDef("get", input_schema={
+                    "type": "object", "properties": {"count": {"anyOf": [first, {"type": "string"}]}},
+                    "required": ["count"],
+                })
+                self.assertEqual(template([tool])["probes"][0]["args"], {"count": "TODO"})
+
+    def test_placeholder_survives_a_malformed_anyof_branch(self):
+        for branch in ({"type": "integer", "minimum": None}, {"type": "string", "maxLength": None},
+                       {"type": "integer", "maximum": "10"}, {"type": {"a": 1}},
+                       {"type": [{"a": 1}]}, {"enum": 5}, {"anyOf": 5}):
+            with self.subTest(branch=branch):
+                tool = ToolDef("get", input_schema={
+                    "type": "object", "properties": {"count": {"anyOf": [branch, {"type": "null"}]}},
+                    "required": ["count"],
+                })
+                self.assertIn(template([tool])["probes"][0]["args"]["count"], (1, "TODO"))
+
+    def test_placeholder_respects_multiple_of_parent_type_and_null_only(self):
+        def stub(spec):
+            tool = ToolDef("get", input_schema={"type": "object", "properties": {"count": spec},
+                                                "required": ["count"]})
+            return template([tool])["probes"][0]["args"]["count"]
+
+        even = {"type": "integer", "multipleOf": 2}
+        self.assertEqual(stub({"anyOf": [even, {"type": "string"}]}), "TODO")
+        self.assertEqual(stub({"type": "integer", "anyOf": [{"minimum": 10}, {"maximum": 0}]}), 10)
+        self.assertEqual(stub({"type": "integer", "oneOf": [{"minimum": 10}, {"maximum": 5}]}), 1)
+        self.assertIsNone(stub({"anyOf": [{"type": "null"}]}))
+
     def test_template_round_trips_through_loader(self):
         path = write_tmp(template([SEARCH]))
         try:

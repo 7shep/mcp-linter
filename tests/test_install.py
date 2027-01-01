@@ -138,6 +138,19 @@ class PythonTests(unittest.TestCase):
         self.assertEqual(lint_command(["uvx", "./local_pkg"]), [])
 
 
+class UvOptionValueTests(unittest.TestCase):
+    def test_option_value_is_not_read_as_the_package(self):
+        self.assertEqual(
+            kinds(["uvx", "--python-preference", "only-managed", "mcp-server-git==1.0.0"]), [])
+
+    def test_with_after_value_options_is_checked(self):
+        for flag, value in (("--group", "dev"), ("--extra", "cli"), ("--package", "server")):
+            with self.subTest(flag=flag):
+                self.assertEqual(
+                    kinds(["uv", "run", flag, value, "--with", "requests", "server.py"]),
+                    ["unpinned"])
+
+
 class PipTests(unittest.TestCase):
     def test_no_hashes_for_pip_forms(self):
         for argv in (["pip", "install", "foo"], ["pip3", "install", "-r", "req.txt"],
@@ -162,6 +175,14 @@ class ContainerTests(unittest.TestCase):
                      ["docker", "container", "run", "mcp/fetch"],
                      ["podman", "run", "-i", "--rm", "mcp/fetch"]):
             self.assertEqual(kinds(argv), ["no_digest"], argv)
+
+    def test_option_value_is_not_read_as_the_image(self):
+        image = "img@sha256:" + "a" * 64
+        for flag, value in (("--pids-limit", "100"), ("--volumes-from", "data"),
+                            ("--network-alias", "x"), ("--secret", "token"),
+                            ("--label-file", "labels.txt")):
+            with self.subTest(flag=flag):
+                self.assertEqual(kinds(["docker", "run", flag, value, image]), [])
 
     def test_digest_is_clean(self):
         self.assertEqual(lint_command(["docker", "run", "-i", "--rm", "-e", "GITHUB_TOKEN",
