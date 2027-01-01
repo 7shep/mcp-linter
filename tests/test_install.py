@@ -200,7 +200,10 @@ class DockerGlobalOptionTests(unittest.TestCase):
                      ["docker", "--context", "remote", "--debug", "run", "mcp/fetch"],
                      ["docker", "-H", "tcp://host:1", "container", "run", "mcp/fetch"],
                      ["podman", "--log-level=error", "run", "mcp/fetch"],
-                     ["podman", "container", "run", "mcp/fetch"]):
+                     ["podman", "container", "run", "mcp/fetch"],
+                     ["podman", "--runtime-flag", "log-level=json", "run", "mcp/fetch"],
+                     ["podman", "--imagestore", "/s", "run", "mcp/fetch"],
+                     ["podman", "--tls-ca", "ca.pem", "run", "mcp/fetch"]):
             with self.subTest(argv=argv):
                 self.assertEqual(kinds(argv), ["no_digest"])
 

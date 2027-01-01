@@ -137,6 +137,7 @@ _DOCKER_GLOBAL_VALUE = frozenset("""
     --connection --url --identity --root --runroot --storage-driver --storage-opt
     --cgroup-manager --events-backend --runtime --tmpdir --volumepath --namespace
     --network-cmd-path --network-config-dir --conmon --module --hooks-dir --out --ssh
+    --runtime-flag --imagestore --cdi-spec-dir --db-backend --tls-ca --tls-cert --tls-key
 """.split())
 
 
