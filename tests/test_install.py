@@ -109,6 +109,14 @@ class NpmTests(unittest.TestCase):
         self.assertEqual(lint_command(["npx", "-y", f"github:user/repo#{SHA40}"]), [])
 
 
+class NpmOptionValueTests(unittest.TestCase):
+    def test_value_of_npm_option_is_not_the_package(self):
+        for flag, value in (("--loglevel", "silent"), ("--proxy", "http://host:1"), ("--omit", "dev")):
+            with self.subTest(flag=flag):
+                self.assertEqual(kinds(["npx", flag, value, "-y", "pkg@1.2.3"]), [])
+                self.assertEqual(kinds(["npx", flag, value, "-y", "pkg"]), ["unpinned"])
+
+
 class PythonTests(unittest.TestCase):
     def test_unpinned_forms(self):
         for argv in (["uvx", "mcp-server-fetch"], ["uvx", "mcp-server-fetch>=1.0"],
