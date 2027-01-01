@@ -133,6 +133,14 @@ _DOCKER_VALUE = frozenset("""
     --io-maxbandwidth --io-maxiops
     --pod --secret --authfile --arch --os --variant --tz --umask --uidmap --gidmap
 """.split())
+# docker and podman global options that take a value; they come before "run".
+_DOCKER_GLOBAL_VALUE = frozenset("""
+    --config -c --context -H --host -l --log-level --tlscacert --tlscert --tlskey
+    --connection --url --identity --root --runroot --storage-driver --storage-opt
+    --cgroup-manager --events-backend --runtime --tmpdir --volumepath --namespace
+    --network-cmd-path --network-config-dir --conmon --module --hooks-dir --out --ssh
+    --runtime-flag --imagestore --cdi-spec-dir --db-backend --tls-ca --tls-cert --tls-key
+""".split())
 
 
 @dataclass(frozen=True)
@@ -857,10 +865,11 @@ def _launcher(prog: str, args: list[str]) -> list[_Hit]:
     if _PY_NAME_RE.fullmatch(prog):
         return _interp_pip(args)
     if prog in ("docker", "podman"):
-        if args[:1] == ["run"]:
-            return _container(args[1:])
-        if prog == "docker" and args[:2] == ["container", "run"]:
-            return _container(args[2:])
+        tail = _after_globals(args, _DOCKER_GLOBAL_VALUE)
+        if tail[:1] == ["run"]:
+            return _container(tail[1:])
+        if tail[:2] == ["container", "run"]:
+            return _container(tail[2:])
     return []
 
 
