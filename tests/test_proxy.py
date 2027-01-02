@@ -145,6 +145,15 @@ class SplitArgsTests(unittest.TestCase):
             args, _, lim = split_paging_args(t, {"limit": "x", "page_limit": 3})
             self.assertEqual((args, lim), ({"limit": "x"}, 3))
 
+    def test_keeps_params_behind_a_ref_through_an_array(self):
+        own = {"type": "object", "properties": {"limit": {"type": "string"}}}
+        schema = {"type": "object", "$ref": "#/$defs/input/oneOf/0",
+                  "$defs": {"input": {"oneOf": [own]}}}
+        self.assertEqual(paging_param_names(schema), ("page_offset", "page_limit"))
+        for bad in ("1", "-1", "00", "x"):  # not an index of the array
+            schema["$ref"] = f"#/$defs/input/oneOf/{bad}"
+            self.assertEqual(paging_param_names(schema), ("offset", "limit"))
+
     def test_self_referencing_schema_terminates(self):
         schema = {"type": "object", "$ref": "#/$defs/a",
                   "$defs": {"a": {"allOf": [{"$ref": "#/$defs/a"}]}}}

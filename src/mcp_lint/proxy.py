@@ -101,7 +101,12 @@ def _argument_names(schema: dict[str, Any]) -> set[str]:
             target: Any = schema
             for part in ref[2:].split("/"):
                 part = part.replace("~1", "/").replace("~0", "~")
-                target = target.get(part) if isinstance(target, dict) else None
+                if isinstance(target, dict):
+                    target = target.get(part)
+                elif isinstance(target, list) and part in map(str, range(len(target))):
+                    target = target[int(part)]
+                else:
+                    target = None
             todo.append(target)
     return names
 
