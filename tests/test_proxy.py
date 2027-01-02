@@ -134,6 +134,49 @@ class SplitArgsTests(unittest.TestCase):
         self.assertEqual((args, off), ({"offset": 7}, 2))
 
 
+    def test_keeps_params_declared_through_ref_or_combinators(self):
+        own = {"type": "object", "properties": {"limit": {"type": "string"}}}
+        shapes = [{"$ref": "#/$defs/a~1b", "$defs": {"a/b": own}},
+                  {"allOf": [own]}, {"anyOf": [own]}, {"oneOf": [own]}]
+        for shape in shapes:
+            t = types.Tool(name="query", input_schema={"type": "object", **shape})
+            shown = rewrite_tool(t, FixOptions()).input_schema["properties"]
+            self.assertEqual(sorted(shown), ["page_limit", "page_offset"])
+            args, _, lim = split_paging_args(t, {"limit": "x", "page_limit": 3})
+            self.assertEqual((args, lim), ({"limit": "x"}, 3))
+
+    def test_keeps_params_behind_a_ref_through_an_array(self):
+        own = {"type": "object", "properties": {"limit": {"type": "string"}}}
+        schema = {"type": "object", "$ref": "#/$defs/input/oneOf/0",
+                  "$defs": {"input": {"oneOf": [own]}}}
+        self.assertEqual(paging_param_names(schema), ("page_offset", "page_limit"))
+        for bad in ("1", "-1", "00", "x"):  # not an index of the array
+            schema["$ref"] = f"#/$defs/input/oneOf/{bad}"
+            self.assertEqual(paging_param_names(schema), ("offset", "limit"))
+
+    def test_keeps_params_behind_a_percent_encoded_ref(self):
+        own = {"type": "object", "properties": {"limit": {"type": "string"}}}
+        for key, ref in (("Query Args", "#/$defs/Query%20Args"),
+                         ("a/b c", "#/$defs/a~1b%20c"), ("100%", "#/$defs/100%25")):
+            schema = {"type": "object", "$ref": ref, "$defs": {key: own}}
+            self.assertEqual(paging_param_names(schema), ("page_offset", "page_limit"))
+
+    def test_ignores_malformed_combinators_and_properties(self):
+        shapes = [{"allOf": 5}, {"anyOf": True}, {"oneOf": "x"},
+                  {"allOf": [{"properties": 5}]}, {"oneOf": [{"properties": [{}]}]},
+                  {"$ref": "#/$defs/a", "$defs": {"a": {"properties": True}}}]
+        for shape in shapes:
+            t = types.Tool(name="query", input_schema={"type": "object", **shape})
+            shown = rewrite_tool(t, FixOptions()).input_schema["properties"]
+            self.assertEqual(sorted(shown), ["limit", "offset"])
+            self.assertEqual(split_paging_args(t, {"limit": 3}), ({}, 0, 3))
+
+    def test_self_referencing_schema_terminates(self):
+        schema = {"type": "object", "$ref": "#/$defs/a",
+                  "$defs": {"a": {"allOf": [{"$ref": "#/$defs/a"}]}}}
+        self.assertEqual(paging_param_names(schema), ("offset", "limit"))
+
+
 class FixResultTests(unittest.TestCase):
     def test_pages_big_result_and_drops_structured(self):
         fixed, rep = fix_result(result(BIG, structured={"content": BIG}), FixOptions())
