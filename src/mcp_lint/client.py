@@ -11,7 +11,7 @@ import sys
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import AsyncIterator, Mapping
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 import httpx2
 from mcp import ClientSession, StdioServerParameters
@@ -249,6 +249,8 @@ def secret_strings(url: str, headers: Mapping[str, str] | None = None) -> list[s
         parts_.update(v for _, v in parse_qsl(parts.query))
         if "@" in parts.netloc:
             parts_.add(parts.netloc.rpartition("@")[0])
+        # The client sends the user info percent-decoded, so that is what a server can echo.
+        parts_.update([unquote(p) for p in parts_])
         has_secret_part = bool(parts.query) or "@" in parts.netloc
     except ValueError:
         pass
