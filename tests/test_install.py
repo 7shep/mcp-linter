@@ -109,6 +109,14 @@ class NpmTests(unittest.TestCase):
         self.assertEqual(lint_command(["npx", "-y", f"github:user/repo#{SHA40}"]), [])
 
 
+class NpmOptionValueTests(unittest.TestCase):
+    def test_value_of_npm_option_is_not_the_package(self):
+        for flag, value in (("--loglevel", "silent"), ("--proxy", "http://host:1"), ("--omit", "dev")):
+            with self.subTest(flag=flag):
+                self.assertEqual(kinds(["npx", flag, value, "-y", "pkg@1.2.3"]), [])
+                self.assertEqual(kinds(["npx", flag, value, "-y", "pkg"]), ["unpinned"])
+
+
 class PythonTests(unittest.TestCase):
     def test_unpinned_forms(self):
         for argv in (["uvx", "mcp-server-fetch"], ["uvx", "mcp-server-fetch>=1.0"],
@@ -149,6 +157,14 @@ class UvOptionValueTests(unittest.TestCase):
                 self.assertEqual(
                     kinds(["uv", "run", flag, value, "--with", "requests", "server.py"]),
                     ["unpinned"])
+
+
+class InterpreterOptionValueTests(unittest.TestCase):
+    def test_value_of_interpreter_option_is_not_the_script(self):
+        for flag, value in (("-X", "utf8"), ("-W", "ignore"), ("--check-hash-based-pycs", "always")):
+            with self.subTest(flag=flag):
+                argv = ["python", flag, value, "-m", "pip", "install", "requests"]
+                self.assertEqual(kinds(argv), ["no_hashes"])
 
 
 class PipTests(unittest.TestCase):
@@ -192,6 +208,20 @@ class ContainerTests(unittest.TestCase):
         # "-v" takes "a:b" and "--name" takes "gh"; the image is the next positional.
         self.assertEqual(kinds(["docker", "run", "--name", "gh", "-v", "a:b", "mcp/fetch:1.0"]), ["no_digest"])
         self.assertEqual(lint_command(["docker", "run", "-dit", "-p8080:80", f"img@sha256:{SHA64}"]), [])
+
+
+class DockerGlobalOptionTests(unittest.TestCase):
+    def test_global_options_before_run_still_check_the_image(self):
+        for argv in (["docker", "--log-level", "error", "run", "mcp/fetch"],
+                     ["docker", "--context", "remote", "--debug", "run", "mcp/fetch"],
+                     ["docker", "-H", "tcp://host:1", "container", "run", "mcp/fetch"],
+                     ["podman", "--log-level=error", "run", "mcp/fetch"],
+                     ["podman", "container", "run", "mcp/fetch"],
+                     ["podman", "--runtime-flag", "log-level=json", "run", "mcp/fetch"],
+                     ["podman", "--imagestore", "/s", "run", "mcp/fetch"],
+                     ["podman", "--tls-ca", "ca.pem", "run", "mcp/fetch"]):
+            with self.subTest(argv=argv):
+                self.assertEqual(kinds(argv), ["no_digest"])
 
 
 class KnownBadTests(unittest.TestCase):

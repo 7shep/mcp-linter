@@ -35,6 +35,7 @@ import sys
 import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
+from urllib.parse import unquote
 
 import mcp_types as types
 
@@ -82,9 +83,42 @@ def load_descriptions(path: str) -> dict[str, str]:
     return {k: v for k, v in descs.items() if not k.startswith("_")}
 
 
+def _argument_names(schema: dict[str, Any]) -> set[str]:
+    """Property names the schema declares for the call's arguments: its own, and
+    those behind a local ``$ref`` or inside ``allOf``/``anyOf``/``oneOf``."""
+    names: set[str] = set()
+    todo: list[Any] = [schema]
+    followed: set[str] = set()  # a $ref may point back at itself
+    while todo:
+        node = todo.pop()
+        if not isinstance(node, dict):
+            continue
+        # The schema comes from the upstream server, so any value may be malformed.
+        if isinstance(node.get("properties"), dict):
+            names.update(node["properties"])
+        for key in ("allOf", "anyOf", "oneOf"):
+            if isinstance(node.get(key), list):
+                todo.extend(node[key])
+        ref = node.get("$ref")
+        if isinstance(ref, str) and ref.startswith("#/") and ref not in followed:
+            followed.add(ref)
+            target: Any = schema
+            # The pointer is a URI fragment: percent-decode it before splitting.
+            for part in unquote(ref[2:]).split("/"):
+                part = part.replace("~1", "/").replace("~0", "~")
+                if isinstance(target, dict):
+                    target = target.get(part)
+                elif isinstance(target, list) and part in map(str, range(len(target))):
+                    target = target[int(part)]
+                else:
+                    target = None
+            todo.append(target)
+    return names
+
+
 def paging_param_names(schema: dict[str, Any]) -> tuple[str, str]:
     """``offset``/``limit``, or prefixed names if the tool already uses those."""
-    props = schema.get("properties") or {}
+    props = _argument_names(schema)
     off, lim = "offset", "limit"
     while off in props or lim in props:
         off, lim = f"page_{off}", f"page_{lim}"

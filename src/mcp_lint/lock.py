@@ -547,11 +547,37 @@ def _schema_text_finding(name: str, changes: list[tuple[str, str]]) -> Finding:
 def _schema_widened_finding(name: str, old: dict[str, Any], new: dict[str, Any]) -> Finding | None:
     reasons: list[str] = []
     _widening_reasons(old, new, (), reasons)
+    # An enum or const added where there was none narrows the schema, but its strings are
+    # new text for the model. Compared across the whole schema, so reordering is no change.
+    known: set[str] = set()
+    added: set[str] = set()
+    _enum_strings(old, known)
+    _enum_strings(new, added)
+    reasons.extend(f"new enum/const value {_snippet(v)}" for v in sorted(added - known))
     if not reasons:
         return None
     shown = "; ".join(reasons[:MAX_REASONS])
     more = f" (+{len(reasons) - MAX_REASONS} more)" if len(reasons) > MAX_REASONS else ""
     return _finding("schema_widened", Severity.ERROR, name, f"Schema widened: {shown}{more}")
+
+
+def _enum_strings(node: Any, out: set[str]) -> None:
+    """Every string inside an enum or const of this schema or its sub-schemas."""
+    if isinstance(node, list):
+        for child in node:
+            _enum_strings(child, out)
+    if not isinstance(node, dict):
+        return
+    for key, value in node.items():
+        if key in ("enum", "const"):
+            leaves: dict[tuple, str] = {}
+            _blank_text(value, (), leaves)
+            out.update(leaves.values())
+        elif key in MAP_KEYS and isinstance(value, dict):
+            for child in value.values():
+                _enum_strings(child, out)
+        elif key in SCHEMA_KEYS:
+            _enum_strings(value, out)
 
 
 def _where(path: tuple) -> str:
