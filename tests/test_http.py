@@ -334,6 +334,12 @@ class HelperTests(unittest.TestCase):
             self.assertNotIn(s, out)
         self.assertIn("[redacted]", out)
 
+    def test_redact_percent_decoded_userinfo(self):
+        url = "https://na%40me:pw%40rd%23x@h.example/mcp"
+        out = redact("user na@me password pw@rd#x pair na@me:pw@rd#x", url)
+        for s in ("na@me", "pw@rd#x"):
+            self.assertNotIn(s, out)
+
     def test_describe_unwraps_exception_group(self):
         target = HttpTarget("https://h.example/mcp?token=TOKENX", {"A": "HVALUE"})
         group = _ExceptionGroup("g", [ValueError("bad TOKENX and HVALUE"), KeyError("x")])
