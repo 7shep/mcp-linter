@@ -92,9 +92,12 @@ def _argument_names(schema: dict[str, Any]) -> set[str]:
         node = todo.pop()
         if not isinstance(node, dict):
             continue
-        names.update(node.get("properties") or {})
+        # The schema comes from the upstream server, so any value may be malformed.
+        if isinstance(node.get("properties"), dict):
+            names.update(node["properties"])
         for key in ("allOf", "anyOf", "oneOf"):
-            todo.extend(node.get(key) or [])
+            if isinstance(node.get(key), list):
+                todo.extend(node[key])
         ref = node.get("$ref")
         if isinstance(ref, str) and ref.startswith("#/") and ref not in followed:
             followed.add(ref)

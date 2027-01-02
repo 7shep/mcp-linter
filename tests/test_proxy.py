@@ -154,6 +154,16 @@ class SplitArgsTests(unittest.TestCase):
             schema["$ref"] = f"#/$defs/input/oneOf/{bad}"
             self.assertEqual(paging_param_names(schema), ("offset", "limit"))
 
+    def test_ignores_malformed_combinators_and_properties(self):
+        shapes = [{"allOf": 5}, {"anyOf": True}, {"oneOf": "x"},
+                  {"allOf": [{"properties": 5}]}, {"oneOf": [{"properties": [{}]}]},
+                  {"$ref": "#/$defs/a", "$defs": {"a": {"properties": True}}}]
+        for shape in shapes:
+            t = types.Tool(name="query", input_schema={"type": "object", **shape})
+            shown = rewrite_tool(t, FixOptions()).input_schema["properties"]
+            self.assertEqual(sorted(shown), ["limit", "offset"])
+            self.assertEqual(split_paging_args(t, {"limit": 3}), ({}, 0, 3))
+
     def test_self_referencing_schema_terminates(self):
         schema = {"type": "object", "$ref": "#/$defs/a",
                   "$defs": {"a": {"allOf": [{"$ref": "#/$defs/a"}]}}}
