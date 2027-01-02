@@ -1,7 +1,10 @@
 import unittest
 
+from mcp.types import CallToolResult
+
+from mcp_lint.fixtures import Probe
 from mcp_lint.models import Severity, ToolDef
-from mcp_lint.probe import ProbeResult
+from mcp_lint.probe import ProbeResult, capture
 from mcp_lint.rules.probe import (
     has_verbosity_control,
     p1_response_size,
@@ -43,6 +46,13 @@ class P1Tests(unittest.TestCase):
     def test_probes_that_did_not_run_ignored(self):
         for status in ("skipped", "blocked", "protocol_error"):
             self.assertEqual(p1_response_size(TOOLS, [result(99_999, status=status)]), [])
+
+
+class StructuredSizeTests(unittest.TestCase):
+    def test_non_ascii_structured_content_is_not_sized_from_escapes(self):
+        result = CallToolResult(content=[], structured_content={"note": "\u6771\u4eac" * 3000})
+        r = capture(Probe(tool="read"), result, 1)
+        self.assertEqual(r.chars, 6000 + len('{"note":""}'))
 
 
 class VerbosityControlTests(unittest.TestCase):

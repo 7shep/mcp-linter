@@ -79,7 +79,10 @@ def capture(probe: Probe, result: Any, latency_ms: int) -> ProbeResult:
     structured = result.structured_content
     text = "\n".join(texts)
     # Agents see structured content too, so count it when there's no text form.
-    counted = text if text else (json.dumps(structured) if structured is not None else "")
+    counted = text
+    if not counted and structured is not None:
+        # Compact and unescaped: \uXXXX escapes would count one character as six.
+        counted = json.dumps(structured, separators=(",", ":"), ensure_ascii=False)
     return ProbeResult(
         **_base(probe),
         status="tool_error" if result.is_error else "ok",
