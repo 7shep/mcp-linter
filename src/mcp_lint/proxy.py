@@ -35,6 +35,7 @@ import sys
 import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
+from urllib.parse import unquote
 
 import mcp_types as types
 
@@ -102,7 +103,8 @@ def _argument_names(schema: dict[str, Any]) -> set[str]:
         if isinstance(ref, str) and ref.startswith("#/") and ref not in followed:
             followed.add(ref)
             target: Any = schema
-            for part in ref[2:].split("/"):
+            # The pointer is a URI fragment: percent-decode it before splitting.
+            for part in unquote(ref[2:]).split("/"):
                 part = part.replace("~1", "/").replace("~0", "~")
                 if isinstance(target, dict):
                     target = target.get(part)

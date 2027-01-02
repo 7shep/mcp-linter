@@ -154,6 +154,13 @@ class SplitArgsTests(unittest.TestCase):
             schema["$ref"] = f"#/$defs/input/oneOf/{bad}"
             self.assertEqual(paging_param_names(schema), ("offset", "limit"))
 
+    def test_keeps_params_behind_a_percent_encoded_ref(self):
+        own = {"type": "object", "properties": {"limit": {"type": "string"}}}
+        for key, ref in (("Query Args", "#/$defs/Query%20Args"),
+                         ("a/b c", "#/$defs/a~1b%20c"), ("100%", "#/$defs/100%25")):
+            schema = {"type": "object", "$ref": ref, "$defs": {key: own}}
+            self.assertEqual(paging_param_names(schema), ("page_offset", "page_limit"))
+
     def test_ignores_malformed_combinators_and_properties(self):
         shapes = [{"allOf": 5}, {"anyOf": True}, {"oneOf": "x"},
                   {"allOf": [{"properties": 5}]}, {"oneOf": [{"properties": [{}]}]},
