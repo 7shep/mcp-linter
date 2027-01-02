@@ -134,6 +134,23 @@ class SplitArgsTests(unittest.TestCase):
         self.assertEqual((args, off), ({"offset": 7}, 2))
 
 
+    def test_keeps_params_declared_through_ref_or_combinators(self):
+        own = {"type": "object", "properties": {"limit": {"type": "string"}}}
+        shapes = [{"$ref": "#/$defs/a~1b", "$defs": {"a/b": own}},
+                  {"allOf": [own]}, {"anyOf": [own]}, {"oneOf": [own]}]
+        for shape in shapes:
+            t = types.Tool(name="query", input_schema={"type": "object", **shape})
+            shown = rewrite_tool(t, FixOptions()).input_schema["properties"]
+            self.assertEqual(sorted(shown), ["page_limit", "page_offset"])
+            args, _, lim = split_paging_args(t, {"limit": "x", "page_limit": 3})
+            self.assertEqual((args, lim), ({"limit": "x"}, 3))
+
+    def test_self_referencing_schema_terminates(self):
+        schema = {"type": "object", "$ref": "#/$defs/a",
+                  "$defs": {"a": {"allOf": [{"$ref": "#/$defs/a"}]}}}
+        self.assertEqual(paging_param_names(schema), ("offset", "limit"))
+
+
 class FixResultTests(unittest.TestCase):
     def test_pages_big_result_and_drops_structured(self):
         fixed, rep = fix_result(result(BIG, structured={"content": BIG}), FixOptions())
